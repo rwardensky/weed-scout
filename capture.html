@@ -132,17 +132,36 @@ addEventListener('message', (e) => {
   }
 });
 
-async function gh(path, opts = {}) {
+// GitHub allows about 80 uploads a minute; a Crysp capture with many new photos can go over that, and GitHub
+// answers with a 403 that looks like a bad token. So: when it says "slow down", wait as long as it asks and retry.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function gh(path, opts = {}, tries = 4) {
   const r = await fetch(`https://api.github.com/repos/${REPO}${path}`, { ...opts, headers: { Authorization: 'Bearer ' + store.get(), Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' } });
-  if (!r.ok) { const t = await r.text(); const err = new Error(`${r.status} ${t.slice(0, 160)}`); err.status = r.status; throw err; }
-  return r.status === 204 ? null : r.json();
+  if (r.ok) return r.status === 204 ? null : r.json();
+  const t = await r.text();
+  let ghMsg = ''; try { ghMsg = JSON.parse(t).message || ''; } catch { ghMsg = t.slice(0, 160); }
+  const limited = (r.status === 403 || r.status === 429) && (/rate limit|abuse|too many/i.test(ghMsg) || r.headers.get('retry-after') || r.headers.get('x-ratelimit-remaining') === '0');
+  if (limited && tries > 0) {
+    const reset = +r.headers.get('x-ratelimit-reset') * 1000 - Date.now();
+    const wait = Math.min(120e3, Math.max(15e3, (+r.headers.get('retry-after') || 0) * 1000, reset > 0 ? reset : 0));
+    for (let s = Math.round(wait / 1000); s > 0; s--) { status(`GitHub asked us to slow down. Continuing in ${s}s…`); await sleep(1000); }
+    return gh(path, opts, tries - 1);
+  }
+  const err = new Error(`${r.status} ${ghMsg}`); err.status = r.status; err.ghMsg = ghMsg; err.limited = limited; throw err;
 }
 const b64 = (s) => { const bytes = new TextEncoder().encode(s); let bin = ''; for (const x of bytes) bin += String.fromCharCode(x); return btoa(bin); };
 
 async function upload(cap) {
   if (busy) return; busy = true;
   try {
-    if (!Array.isArray(cap.products) || cap.products.length < 5) throw new Error(`Only ${cap.products?.length || 0} products came back, so nothing was uploaded. Reload the store and try again.`);
+    if (!Array.isArray(cap.products) || !cap.products.length) throw new Error('No products came back, so nothing was uploaded. Reload the store (pass its security check) and tap the bookmark again.');
+    // a handful can be real (White Ash Reserve between drops), or a sign the page didn't load: ask, don't refuse
+    if (cap.products.length < 5 && !cap.confirmed) {
+      status(`Only ${cap.products.length} product${cap.products.length > 1 ? 's' : ''} in stock at ${NAMES[cap.id]}.`, '', 'If that matches the store\'s site, upload it. If the store shows more, reload it and tap the bookmark again.');
+      $('#detail').insertAdjacentHTML('beforeend', ' <button class="btn" id="anyway" type="button">Upload anyway</button>');
+      $('#anyway').onclick = () => { cap.confirmed = true; busy = false; upload(cap); };
+      return;
+    }
     // Skip photos already in the repo.
     let existing = new Set();
     if (Object.keys(cap.photos).length) {
@@ -155,6 +174,7 @@ async function upload(cap) {
       status(`Uploading photos ${++n}/${newPhotos.length}…`);
       const blob = await gh('/git/blobs', { method: 'POST', body: JSON.stringify({ content: data, encoding: 'base64' }) });
       tree.push({ path: `images/${cap.id}/${name}`, mode: '100644', type: 'blob', sha: blob.sha });
+      if (newPhotos.length > 30) await sleep(800); // stay under GitHub's ~80 uploads a minute
     }
     status('Saving the catalog…');
     const json = JSON.stringify({ fetchedAt: new Date().toISOString(), products: cap.products });
@@ -173,7 +193,14 @@ async function upload(cap) {
       `${newPhotos.length ? newPhotos.length + ' new photos saved. ' : ''}The site refreshes in about an hour. You can close this tab.`);
   } catch (e) {
     const msg = String(e.message || e);
-    status('Upload failed', 'err', /^(401|403)/.test(msg) ? 'GitHub rejected the token. Check that it has Contents: Read and write on weed-scout and hasn\'t expired, then save it again.' : msg);
+    // say what actually went wrong: an expired/revoked token (401), missing permission (403 not-accessible), or GitHub's limit
+    const detail = e.status === 401 ? 'Your GitHub token has expired or was revoked. Make a new one (Contents: Read and write on weed-scout), paste it in step 1, and tap the bookmark again.'
+      : e.limited ? 'GitHub is limiting uploads right now. Wait a few minutes and tap the bookmark again; photos already uploaded are skipped.'
+      : e.status === 403 && /not accessible|permission/i.test(e.ghMsg || '') ? 'This token can\'t write to weed-scout. Give it Contents: Read and write on that repository, save it again, and retry.'
+      : e.status === 403 ? `GitHub refused the upload: "${e.ghMsg || '403'}". Tap the bookmark again; if it keeps happening, make a new token.`
+      : msg;
+    status('Upload failed', 'err', detail);
+    if (e.status === 401 || (e.status === 403 && !e.limited)) $('#detail').insertAdjacentHTML('beforeend', ' <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Manage your tokens ↗</a>');
   } finally { busy = false; }
 }
 showToken();
