@@ -1,0 +1,46 @@
+# Weed Scout: notes for Claude
+
+A personal THCa deal tracker for one user (in Virginia). Live site: https://rwardensky.github.io/weed-scout/
+(GitHub Pages, public repo `rwardensky/weed-scout`). **The repo is public:** never commit keys, tokens, order numbers,
+tracking numbers or addresses in plain text. The user's GitHub token for captures lives only in their browsers.
+
+## How it fits together
+- `scrape.mjs`: Node 20+ with no dependencies. Reads every store in `vendors.json` and writes `data.json` (items, vendors,
+  medians) and `history.json` (price/stock history). Platforms: Shopify (`products.json`), WooCommerce Store API,
+  Square, `jsonld` (product pages from sitemaps: Quantum Exotics on Wix, WNC on BigCommerce, Preston, Well Crafted),
+  `browser` (captures). Adds shipping-aware $/g (`effPpg`, `shipPrice`), promo codes (`codePpg`), Reddit buzz,
+  lab reports matched from store lab pages, strain type/effects, store shipping policy (`noShip`, `shipPolicy`).
+  `cache/` (gitignored) holds raw catalogs, the Reddit archive and page caches. `--only a,b` and `--no-reddit` are handy.
+- **Refresh**: the user's PC runs `local/refresh.ps1` every 2 hours (Task Scheduler, set up with
+  `local/setup-runner.ps1`, working in its own clone `~/weed-scout-runner`). GitHub's `refresh.yml` is the backup: on
+  its schedule it only scrapes when data is over 4 hours old; pushes to `captures/**` always run it.
+  `alerts.yml` sends Telegram alerts when the PC pushes `data.json`.
+- **Captures** (stores behind bot checks: White Ash Reserve, Crysp, Hello Mary, and the Ayr Carytown menu on
+  Dutchie): the user taps a bookmarklet (`bookmarklet.js`, `v: 3`) on the store. It opens `capture.html`, which
+  commits `captures/*.json` (and Crysp photo copies in `images/crysp/`) through the GitHub API with the user's token.
+  Captures older than 2 days mark items `stale` (unknown stock). **Never work around bot checks or Cloudflare**
+  (no curl tricks, no proxies). Arete is left off for that reason.
+- **Site**: `index.html` has three tabs (`#deals`, `#suggest`, `#orders`). `suggest.js` holds suggestions plus the
+  order builder. `orders.js` holds orders and reviews: screenshot import via Tesseract.js in the browser, and an
+  encrypted `vault.json` (AES-256-GCM; the key lives in each device's localStorage and in the `VAULT_KEY` secret).
+  `sw.js` gives offline support (network-first, `cache: 'no-cache'`).
+- **Tracking**: `track.mjs` / `track.yml` every 3 hours and on each vault push. Ship24 (`SHIP24_API_KEY`, free plan,
+  10 new shipments a month) supplies arrival dates. It also writes `vault-buzz.json` (encrypted Reddit notes on bought
+  items). Telegram messages go out only after a successful push.
+- **Alerts**: `alerts.mjs` (Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) covers drops, restocks, targets,
+  watched strains, followed hashmakers and stores, run-out reminders, and the Sunday digest. Messages lead with the
+  full checkout price.
+
+## Rules the user set
+- Tiers follow the user's list: S/A are always shown, B only when 25%+ under the median. Legendary THC is a pinned D tier
+  that shows in Budget/Bulk.
+- Ayr prices include the user's 10% veteran discount (vendors.json `local`).
+- The user doesn't type secrets into chats and Claude never enters them into websites: Claude opens the page,
+  fills names, and the user pastes values.
+- Design: colorful cream/gradient theme (the user disliked all-black), with an optional plum night mode.
+- Write the user's commits with plain messages; push to `main` (no PR flow here).
+
+## Working locally
+- Preview: `node local/serve.mjs` serves the repo at http://localhost:8787.
+- Check JS without a browser: `node --check scrape.mjs` and so on; the browser files parse with `new Function(...)`.
+- GitHub Pages can serve a cached copy for about 10 minutes after a push; add `?t=` to bust the cache when checking.
