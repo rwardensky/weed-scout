@@ -52,6 +52,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
     <div id="status"></div>
     <div class="muted" id="detail"></div>
   </div>
+  <div class="card status-card" id="oldbm" hidden>
+    <div><b>Your bookmark is out of date.</b></div>
+    <div class="muted">It still worked here, but it can't capture the Ayr Carytown menu or Hello Mary. Replace it with the new one in step 2 below: drag the button to your bookmarks bar again, or tap <b>Copy bookmark code</b> and paste it into your bookmark's address.</div>
+  </div>
 
   <div class="card" id="tokenCard">
     <h2>1. Connect GitHub on this device</h2>
@@ -126,6 +130,7 @@ addEventListener('message', (e) => {
   if (m.ws === 'status') status(String(m.text));
   else if (m.ws === 'error') status('Capture failed', 'err', String(m.text));
   else if (m.ws === 'capture' && m.id === id) {
+    oldBookmark = (m.v || 0) < BOOKMARK_V;
     pending = { id, products: m.products, photos: m.photos || {} };
     if (!store.get()) { status(`Got ${m.products.length} products from ${NAMES[id]}.`, '', 'Connect GitHub in step 1 to upload them.'); $('#tok').focus(); }
     else upload(pending);
@@ -135,6 +140,8 @@ addEventListener('message', (e) => {
 // GitHub allows about 80 uploads a minute; a Crysp capture with many new photos can go over that, and GitHub
 // answers with a 403 that looks like a bad token. So: when it says "slow down", wait as long as it asks and retry.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// bump with bookmarklet.js's v: an older saved bookmark still uploads, but can't do newer stores (Ayr, Hello Mary)
+const BOOKMARK_V = 3; let oldBookmark = false;
 async function gh(path, opts = {}, tries = 4) {
   // no-store: GitHub lets browsers reuse its answers for 60s, and a reused "where is main now?" made every retry
   // build on an old commit ("Update is not a fast forward") right after another capture
@@ -191,6 +198,7 @@ async function upload(cap) {
       catch (e) { if (e.status !== 422 || attempt >= 5) throw e; status('The site just changed; fitting this capture on top…'); await sleep(1500 * (attempt + 1)); } // someone else pushed; rebuild on the new head
     }
     pending = null;
+    if (oldBookmark) $('#oldbm').hidden = false;
     status(`Uploaded ${cap.products.length} products from ${NAMES[cap.id]}.`, 'ok',
       `${newPhotos.length ? newPhotos.length + ' new photos saved. ' : ''}The site refreshes in about an hour. You can close this tab.`);
   } catch (e) {

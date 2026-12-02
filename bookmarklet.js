@@ -73,7 +73,7 @@
         } catch { /* keep the original link */ }
       }
     }
-    win.postMessage({ ws: 'capture', id, products, photos }, SITE);
+    win.postMessage({ ws: 'capture', id, products, photos, v: 3 }, SITE);
   } catch (e) {
     win.postMessage({ ws: 'error', text: e.message || String(e) }, SITE);
   }
@@ -103,7 +103,7 @@
             effects, terpenes: p.totalTerpenes?.range?.[0] ?? null, image: p.Image || null, url: 'https://dutchie.com/embedded-menu/ayr-va-carytown/product/' + p.cName };
         }).filter((x) => x.price != null);
       });
-      win.postMessage({ ws: 'capture', id: 'ayr', products, photos: {} }, SITE);
+      win.postMessage({ ws: 'capture', id: 'ayr', products, photos: {}, v: 3 }, SITE);
     } catch (e) { win.postMessage({ ws: 'error', text: e.message || String(e) }, SITE); }
   }
   function dedupe(vs) { const seen = new Set(); return vs.filter((v) => { const k = v.label + '|' + v.price; if (seen.has(k)) return false; seen.add(k); return true; }); }
