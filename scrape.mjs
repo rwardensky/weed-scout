@@ -895,10 +895,12 @@ async function main() {
         if (!snap?.products?.length) throw new Error('no browser capture yet; open the site in the app browser and pass the bot check');
         raw = snap.products;
         st.scrapedAt = snap.fetchedAt;
-        if (Date.now() - new Date(snap.fetchedAt) > 3 * 864e5) st.status = 'stale';
+        // a capture more than 2 days old says little about what's in stock now (drops sell out in hours)
+        if (Date.now() - new Date(snap.fetchedAt) > 2 * 864e5) st.status = 'stale';
       } else raw = FROM_CACHE && fs.existsSync(path.join(CACHE, `raw-${v.id}.json`)) ? readJson(path.join(CACHE, `raw-${v.id}.json`), []) : v.platform === 'shopify' ? await shopify(v) : v.platform === 'woo' ? await woo(v) : v.platform === 'square' ? await square(v) : await jsonld(v);
       fs.writeFileSync(path.join(CACHE, `raw-${v.id}.json`), JSON.stringify(raw));
       vi = raw.map((p) => makeItem(v, p)).filter(Boolean);
+      if (st.status === 'stale') for (const i of vi) i.stale = true; // stock unknown: kept for prices, left out of picks and alerts
       if (!NO_REVIEWS && v.platform === 'shopify') await addPageReviews(v, vi);
       if (v.platform !== 'browser') await addPageImages(v, vi);
       st.count = vi.length;

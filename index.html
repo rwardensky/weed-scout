@@ -631,7 +631,7 @@ function visible() {
     }
     if (!S.cats.has(i.category)) return false;
     if (S.vendor && i.vendorId !== S.vendor) return false;
-    if (S.instock && !i.available) return false;
+    if (S.instock && (!i.available || i.stale)) return false; // stale = an old capture or a store that failed: stock unknown
     if (S.hm && !(i.hashmaker || i.thirdParty)) return false;
     if (S.sized && !pp(i) && !(i.local && i.category === 'edible')) return false;
     if (S.moved && !moved(i)) return false;
@@ -930,7 +930,7 @@ function planCands(style, where, onlyMine) {
   const out = {};
   for (const c of P.cats) out[c] = [];
   for (const i of D.items) {
-    if (!P.cats.has(i.category) || !i.available || W.ratings[i.id]?.r < 0) continue;
+    if (!P.cats.has(i.category) || !i.available || i.stale || W.ratings[i.id]?.r < 0) continue;
     if (where === 'online' && i.local || where === 'local' && !i.local) continue;
     if (!i.local && !shipsToMe(i.vendorId)) continue;
     if (onlyMine && !(W.items.has(i.id) || (i.group && W.strains.has(i.group)) || W.ratings[i.id]?.r > 0)) continue;
@@ -1209,7 +1209,7 @@ function famKey(i) {
 const sizeSiblings = (i) => (F[i.fam] || []).filter((x) => x.id !== i.id);
 function useData(d) {
   D = d; V = Object.fromEntries(d.vendors.map((v) => [v.id, v]));
-  for (const i of d.items) { i.effPpg ??= i.bestPpg; i.effGrams ??= i.bestPpgGrams; } // data from before shipping-aware prices
+  for (const i of d.items) { i.effPpg ??= i.bestPpg; i.effGrams ??= i.bestPpgGrams; if (V[i.vendorId]?.status === 'stale') i.stale = true; } // older data; and a stale store = stock unknown
   G = {}; for (const i of d.items) if (i.group) (G[i.group] ||= []).push(i);
   // one product sold as separate listings per size ("Cured Badder 56g…", "…112g…") → one family, one card
   F = {}; for (const i of d.items) { i.fam = famKey(i); (F[i.fam] ||= []).push(i); }

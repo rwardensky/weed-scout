@@ -2,9 +2,9 @@ name: Refresh Weed Scout
 
 on:
   schedule:
-    # Off the hour: GitHub often skips schedules set exactly on the hour.
-    - cron: "37 10 * * *" # ~5:37am US Eastern
-    - cron: "37 22 * * *" # ~5:37pm US Eastern (backup if the morning run is skipped)
+    # Every 3 hours, off the hour. GitHub delays scheduled runs and sometimes skips one; with two a day a skip left
+    # prices and stock ~16 hours old (sold-out HRC drops still showing), so run often enough that a skip costs little.
+    - cron: "37 */3 * * *"
   workflow_dispatch: # "Run workflow" button on the Actions tab
   push: # run right away when this schedule file or a WAR/Crysp capture changes
     branches: [main]

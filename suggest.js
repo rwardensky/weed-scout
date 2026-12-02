@@ -77,7 +77,7 @@
     const d = dealWord(dr(i)), v = V[i.vendorId] || {};
     return `<a class="scard c-${i.category}" href="${esc(i.url)}" target="_blank" rel="noopener">
       ${i.image ? `<img class="thumb" loading="lazy" src="${esc(thumb(i.image))}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'thumb ph c-${i.category}',textContent:'${CAT_ICON[i.category] || '🌿'}'}))">` : `<div class="thumb ph c-${i.category}">${CAT_ICON[i.category] || '🌿'}</div>`}
-      <div class="sbody"><b>${esc(i.title)}</b><span class="note">${esc(v.name || i.vendorId)}${i.effGrams ? ` · ${i.effGrams}g` : ''}</span>
+      <div class="sbody"><b>${esc(i.title)}</b><span class="note">${esc(v.name || i.vendorId)}${i.effGrams ? ` · ${i.effGrams}g` : ''}${v.scrapedAt ? ` · checked ${ago(v.scrapedAt)}` : ''}</span>
         <span class="sprice"><b>${cents(total(i))}</b> <span class="note">${money(pp(i))}/g</span>${d && d.cls !== 'even' && d.cls !== 'bad' ? ` <span class="deal ${d.cls} mini">${d.word}</span>` : ''}</span>
         <span class="swhy">${esc(why)}</span></div></a>`;
   }
