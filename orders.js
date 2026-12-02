@@ -42,7 +42,7 @@
     return { orders: pick(a.orders, b.orders), reviews: pick(a.reviews, b.reviews), tracking: (b.tracking?.lastRun || 0) > (a.tracking?.lastRun || 0) ? b.tracking : a.tracking || b.tracking, updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
   }
   const same = (a, b) => JSON.stringify({ o: a.orders, r: a.reviews }) === JSON.stringify({ o: b.orders, r: b.reviews });
-  const api = (path, opts = {}) => fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { ...opts, headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const api = (path, opts = {}) => fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { ...opts, cache: 'no-store', headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json', ...(opts.headers || {}) } });
   async function pull() {
     if (!token() || !key()) { syncState = token() ? 'nokey' : 'local'; return null; }
     const r = await api(`vault.json?ref=main&t=${now()}`).catch(() => null);

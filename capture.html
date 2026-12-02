@@ -136,7 +136,9 @@ addEventListener('message', (e) => {
 // answers with a 403 that looks like a bad token. So: when it says "slow down", wait as long as it asks and retry.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function gh(path, opts = {}, tries = 4) {
-  const r = await fetch(`https://api.github.com/repos/${REPO}${path}`, { ...opts, headers: { Authorization: 'Bearer ' + store.get(), Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' } });
+  // no-store: GitHub lets browsers reuse its answers for 60s, and a reused "where is main now?" made every retry
+  // build on an old commit ("Update is not a fast forward") right after another capture
+  const r = await fetch(`https://api.github.com/repos/${REPO}${path}`, { ...opts, cache: 'no-store', headers: { Authorization: 'Bearer ' + store.get(), Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' } });
   if (r.ok) return r.status === 204 ? null : r.json();
   const t = await r.text();
   let ghMsg = ''; try { ghMsg = JSON.parse(t).message || ''; } catch { ghMsg = t.slice(0, 160); }
@@ -186,7 +188,7 @@ async function upload(cap) {
       const t = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: base, tree }) });
       const c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message: `Capture ${NAMES[cap.id]} (${cap.products.length} products)`, tree: t.sha, parents: [head] }) });
       try { await gh(`/git/refs/heads/${BRANCH}`, { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) }); break; }
-      catch (e) { if (e.status !== 422 || attempt >= 3) throw e; } // someone else pushed; rebuild on the new head
+      catch (e) { if (e.status !== 422 || attempt >= 5) throw e; status('The site just changed; fitting this capture on top…'); await sleep(1500 * (attempt + 1)); } // someone else pushed; rebuild on the new head
     }
     pending = null;
     status(`Uploaded ${cap.products.length} products from ${NAMES[cap.id]}.`, 'ok',
