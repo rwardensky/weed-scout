@@ -1,0 +1,50 @@
+name: Send alerts
+
+# The home PC refreshes data.json (local/refresh.ps1) but doesn't hold the Telegram secrets, so when it pushes,
+# this sends the alerts. GitHub's own refresh sends alerts itself (its pushes don't start this workflow).
+on:
+  push:
+    branches: [main]
+    paths: [data.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Send alerts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node alerts.mjs
+
+      - name: Remember what was sent
+        run: |
+          git config user.name "weed-scout-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f alerts-state.json ] && git add alerts-state.json
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git commit -m "Alerts sent"
+          for try in 1 2 3; do
+            if git pull --rebase -X theirs origin main && git push origin HEAD:main; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            sleep 10
+          done
+          exit 1

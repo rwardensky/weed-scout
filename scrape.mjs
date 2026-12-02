@@ -322,12 +322,15 @@ async function jsonld(v) {
   const cache = readJson(cacheF, {});
   const all = [...urls].sort((a, b) => THCA_URL.test(b) - THCA_URL.test(a));
   const relevant = all.filter((u) => THCA_URL.test(u)).length ? all.filter((u) => THCA_URL.test(u)) : all;
-  const stale = relevant.filter((u) => !cache[u] || Date.now() - cache[u].t > 36 * 3600e3).sort((a, b) => (cache[a]?.t || 0) - (cache[b]?.t || 0));
-  const budget = FROM_CACHE ? 0 : Object.keys(cache).length ? 180 : 320;
+  // re-read every 6 hours (drops sell out fast); pages saved by older code (no v:2) are read again; in-stock first
+  const PV = 2;
+  const rank = (u) => (!cache[u] || cache[u].v !== PV ? 0 : cache[u].p?.variants?.some((x) => x.available) ? 1 : 2);
+  const stale = relevant.filter((u) => !cache[u] || cache[u].v !== PV || Date.now() - cache[u].t > 6 * 3600e3).sort((a, b) => rank(a) - rank(b) || (cache[a]?.t || 0) - (cache[b]?.t || 0));
+  const budget = FROM_CACHE ? 0 : 350;
   log(`  ${urls.size} product pages (${relevant.length} look like THCa); reading ${Math.min(budget, stale.length)} new or stale`);
   for (const u of stale.slice(0, budget)) {
     const r = await get(u, { gap: 1500, tries: 2 });
-    if (r.body) cache[u] = { t: Date.now(), p: pageProduct(r.body, u) };
+    if (r.body) cache[u] = { t: Date.now(), v: PV, p: pageProduct(r.body, u) };
   }
   for (const u of Object.keys(cache)) if (!urls.has(u)) delete cache[u]; // dropped from the store
   fs.writeFileSync(cacheF, JSON.stringify(cache));
@@ -350,6 +353,32 @@ function bigCommerceVariants(body) {
   if (hi !== lo && range.max.without_tax.value !== range.min.without_tax.value) out.push({ label: hi.label, price: range.max.without_tax.value, available: avail(hi) });
   return out;
 }
+// Wix product pages embed "productItems" (one per size: price, inventory) and "options" (the size names).
+// Wix's status says "in_stock" even for sizes the page greys out; the quantity is what matches the size picker
+// (0 = sold out), unless no size has a quantity at all (stock not tracked), then the status is all there is.
+function jsonArrayAfter(body, key) {
+  const i = body.indexOf(`"${key}":[`); if (i < 0) return null;
+  const s = i + key.length + 3; let d = 0, j = s + 1, str = false;
+  for (; j < body.length; j++) {
+    const c = body[j];
+    if (str) { if (c === '\\') j++; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true; else if (c === '[') d++; else if (c === ']') { if (d === 0) break; d--; }
+  }
+  try { return JSON.parse(body.slice(s, j + 1)); } catch { return null; }
+}
+function wixVariants(body) {
+  if (!body.includes('"productItems":[')) return null;
+  const items = jsonArrayAfter(body, 'productItems'), opts = jsonArrayAfter(body, 'options');
+  if (!Array.isArray(items) || !items.length) return null;
+  const names = {}; for (const o of opts || []) for (const s of o.selections || []) names[s.id] = s.description || s.value;
+  const productInStock = body.match(/"isInStock":(true|false)/)?.[1];
+  const tracked = items.some((x) => typeof x.inventory?.quantity === 'number' && x.inventory.quantity > 0);
+  return items.filter((x) => x.isVisible !== false && x.price > 0).map((x) => {
+    const inv = x.inventory || {};
+    const available = productInStock !== 'false' && (tracked ? inv.quantity > 0 : inv.status !== 'out_of_stock');
+    return { label: (x.optionsSelections || []).map((id) => names[id]).filter(Boolean).join(' / ').slice(0, 40), price: +x.price, compareAt: x.comparePrice > x.price ? +x.comparePrice : null, available };
+  });
+}
 function pageProduct(body, u) {
   const r = { body };
   for (const p of ldProducts(body).slice(0, 1)) {
@@ -359,6 +388,9 @@ function pageProduct(body, u) {
         ? offers.map((o) => ({ label: o.name || o.sku || '', price: +o.price || +o.lowPrice, available: !/OutOfStock|SoldOut/i.test(o.availability || '') }))
         : [{ label: '', price: +(offers[0]?.lowPrice || offers[0]?.price || 0), available: !/OutOfStock|SoldOut/i.test(offers[0]?.availability || '') }];
       if (!variants.some((x) => x.price > 0)) variants = bigCommerceVariants(body) || variants;
+      // Wix (Quantum Exotics): structured data has one price and one in-stock flag for the whole product; the page
+      // itself lists every size with its own price and stock, so use that when it's there
+      const wix = wixVariants(body); if (wix?.length) variants = wix;
       if (/%[0-9A-F]{2}/.test(p.description || '')) { try { p.description = decodeURIComponent(p.description); } catch {} }
       const im0 = Array.isArray(p.image) ? p.image[0] : p.image;
       const img = typeof im0 === 'string' ? im0 : im0?.url || im0?.contentUrl || im0?.thumbnailUrl || null;

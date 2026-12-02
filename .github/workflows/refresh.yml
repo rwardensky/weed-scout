@@ -2,8 +2,8 @@ name: Refresh Weed Scout
 
 on:
   schedule:
-    # Every 3 hours, off the hour. GitHub delays scheduled runs and sometimes skips one; with two a day a skip left
-    # prices and stock ~16 hours old (sold-out HRC drops still showing), so run often enough that a skip costs little.
+    # The home PC refreshes every 2 hours (local/refresh.ps1). This schedule is the backup for when it's off:
+    # every 3 hours, but it only scrapes when the data is more than 4 hours old. Captures (push) always run.
     - cron: "37 */3 * * *"
   workflow_dispatch: # "Run workflow" button on the Actions tab
   push: # run right away when this schedule file or a WAR/Crysp capture changes
@@ -27,12 +27,22 @@ jobs:
         with:
           ref: main
 
+      - name: Is a backup run needed?
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          age=$(node -e 'const d=require("./data.json"); console.log(Math.floor((Date.now()-new Date(d.generatedAt))/36e5))')
+          echo "Data is ${age}h old"
+          if [ "$age" -ge 4 ]; then echo "run=yes" >> "$GITHUB_OUTPUT"; else echo "run=no" >> "$GITHUB_OUTPUT"; echo "The home PC is keeping it fresh; skipping"; fi
+
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'yes'
         with:
           node-version: 20
 
       # raw catalogs, cached product ratings and the Reddit archive live here between runs
       - name: Restore scraper cache
+        if: steps.gate.outputs.run == 'yes'
         uses: actions/cache/restore@v4
         with:
           path: cache
@@ -40,10 +50,11 @@ jobs:
           restore-keys: scout-cache-
 
       - name: Scrape vendors
+        if: steps.gate.outputs.run == 'yes'
         run: node scrape.mjs
 
       - name: Save scraper cache
-        if: always()
+        if: always() && steps.gate.outputs.run == 'yes'
         uses: actions/cache/save@v4
         with:
           path: cache
@@ -51,6 +62,7 @@ jobs:
 
       # phone alerts: Telegram (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID secrets) or ntfy (NTFY_TOPIC)
       - name: Send alerts
+        if: steps.gate.outputs.run == 'yes'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -58,6 +70,7 @@ jobs:
         run: node alerts.mjs
 
       - name: Commit fresh data
+        if: steps.gate.outputs.run == 'yes'
         run: |
           git config user.name "weed-scout-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -3,3 +3,5 @@ cache/
 node_modules/
 .claude/
 track-msgs.json
+local/refresh.log
+local/refresh.lock
