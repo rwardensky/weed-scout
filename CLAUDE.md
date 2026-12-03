@@ -11,9 +11,11 @@ tracking numbers or addresses in plain text. The user's GitHub token for capture
   `browser` (captures). Adds shipping-aware $/g (`effPpg`, `shipPrice`), promo codes (`codePpg`), Reddit buzz,
   lab reports matched from store lab pages, strain type/effects, store shipping policy (`noShip`, `shipPolicy`).
   `cache/` (gitignored) holds raw catalogs, the Reddit archive and page caches. `--only a,b` and `--no-reddit` are handy.
-- **Refresh**: the user's PC runs `local/refresh.ps1` every 2 hours (Task Scheduler, set up with
-  `local/setup-runner.ps1`, working in its own clone `~/weed-scout-runner`). GitHub's `refresh.yml` is the backup: on
-  its schedule it only scrapes when data is over 4 hours old; pushes to `captures/**` always run it.
+- **Refresh**: the user's desktop PC (always on) runs `local/refresh.ps1` every 2 hours (Task Scheduler, set up with
+  `local/setup-runner.ps1`, working in its own clone `~/weed-scout-runner`). The laptop (RYAN_LAPTOP) has the same task
+  disabled as a spare: it sleeps, which stalls runs. GitHub's `refresh.yml` is the backup: on its schedule it only
+  scrapes when data is over 4 hours old; pushes to `captures/**` always run it. GitHub skips many scheduled runs for
+  this repo, so don't count on the schedule.
   `alerts.yml` sends Telegram alerts when the PC pushes `data.json`.
 - **Captures** (stores behind bot checks: White Ash Reserve, Crysp, Hello Mary, and the Ayr Carytown menu on
   Dutchie): the user taps a bookmarklet (`bookmarklet.js`, `v: 3`) on the store. It opens `capture.html`, which
@@ -24,7 +26,7 @@ tracking numbers or addresses in plain text. The user's GitHub token for capture
   order builder. `orders.js` holds orders and reviews: screenshot import via Tesseract.js in the browser, and an
   encrypted `vault.json` (AES-256-GCM; the key lives in each device's localStorage and in the `VAULT_KEY` secret).
   `sw.js` gives offline support (network-first, `cache: 'no-cache'`).
-- **Tracking**: `track.mjs` / `track.yml` every 3 hours and on each vault push. Ship24 (`SHIP24_API_KEY`, free plan,
+- **Tracking**: `track.mjs` / `track.yml` every 3 hours, on each vault push and on each PC data push. Ship24 (`SHIP24_API_KEY`, free plan,
   10 new shipments a month) supplies arrival dates. It also writes `vault-buzz.json` (encrypted Reddit notes on bought
   items). Telegram messages go out only after a successful push.
 - **Alerts**: `alerts.mjs` (Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) covers drops, restocks, targets,

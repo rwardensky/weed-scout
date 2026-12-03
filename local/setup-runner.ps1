@@ -15,6 +15,11 @@ if (-not (Test-Path (Join-Path $runner '.git'))) {
 $here = Split-Path -Parent $PSScriptRoot
 if ((Test-Path (Join-Path $here 'cache')) -and -not (Test-Path (Join-Path $runner 'cache'))) { Copy-Item (Join-Path $here 'cache') (Join-Path $runner 'cache') -Recurse }
 
+# sign in to GitHub now, while you're watching: the scheduled runs are hidden and can't show a sign-in window
+Write-Host 'Checking that this PC can save to GitHub (a GitHub sign-in window may open; finish it) ...'
+git -C $runner push --dry-run -q origin HEAD:main
+if ($LASTEXITCODE -ne 0) { throw "This PC couldn't sign in to GitHub. Run the setup again and finish the GitHub sign-in." }
+
 $vbs = Join-Path $runner 'local\run-hidden.vbs'
 $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`""
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Hours 2)
@@ -23,4 +28,4 @@ Register-ScheduledTask -TaskName 'Weed Scout refresh' -Action $action -Trigger $
   -Description "Refreshes Weed Scout prices and stock every 2 hours and pushes them to GitHub ($runner\local\refresh.ps1). Log: $runner\local\refresh.log" | Out-Null
 $info = Get-ScheduledTaskInfo -TaskName 'Weed Scout refresh'
 Write-Host "Done. First refresh at $($info.NextRunTime), then every 2 hours. Log: $runner\local\refresh.log"
-Write-Host "The first push may open a GitHub sign-in window; sign in once and it's remembered."
+Write-Host 'The first run takes longer (up to an hour) while it builds its caches.'
