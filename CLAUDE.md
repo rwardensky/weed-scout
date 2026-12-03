@@ -26,7 +26,9 @@ tracking numbers or addresses in plain text. The user's GitHub token for capture
   order builder. `orders.js` holds orders and reviews: screenshot import via Tesseract.js in the browser, and an
   encrypted `vault.json` (AES-256-GCM; the key lives in each device's localStorage and in the `VAULT_KEY` secret).
   `sw.js` gives offline support (network-first, `cache: 'no-cache'`).
-- **Tracking**: `track.mjs` / `track.yml` every 3 hours, on each vault push and on each PC data push. Ship24 (`SHIP24_API_KEY`, free plan,
+- **Tracking**: `track.mjs` / `track.yml`, **paused since 2026-12-02 at the user's request**: it runs only from
+  the Actions tab's Run workflow button (the triggers to restore are commented in `track.yml`). When on, it runs every
+  3 hours, on each vault push and on each PC data push. Ship24 (`SHIP24_API_KEY`, free plan,
   10 new shipments a month) supplies arrival dates. It also writes `vault-buzz.json` (encrypted Reddit notes on bought
   items). Telegram messages go out only after a successful push.
 - **Alerts**: `alerts.mjs` (Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) covers drops, restocks, targets,

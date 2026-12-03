@@ -1,14 +1,15 @@
 name: Track packages
 
 on:
-  schedule:
-    - cron: "23 */3 * * *" # every 3 hours
+  # PAUSED (2026-12-02): only the "Run workflow" button on the Actions tab starts it. To turn it back on, restore:
+  #   schedule:
+  #     - cron: "23 */3 * * *" # every 3 hours
+  #   # right after you add or edit an order on the site (it saves vault.json), and with every home-PC refresh
+  #   # (data.json), since GitHub often skips the schedule above
+  #   push:
+  #     branches: [main]
+  #     paths: [vault.json, data.json]
   workflow_dispatch:
-  # right after you add or edit an order on the site (it saves vault.json), and with every home-PC refresh
-  # (data.json), since GitHub often skips the schedule above
-  push:
-    branches: [main]
-    paths: [vault.json, data.json]
 
 permissions:
   contents: write
