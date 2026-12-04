@@ -62,9 +62,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
     <p class="muted" id="tokenState"></p>
     <div id="tokenForm">
       <ol class="muted">
-        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub's new token page</a>.</li>
-        <li>Name it "Weed Scout capture". Under <b>Repository access</b>, pick <b>Only select repositories</b> → <code>weed-scout</code>.</li>
-        <li>Under <b>Permissions → Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Generate it and paste it below.</li>
+        <li>Open <a class="newtok" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub's new token page</a>. It opens filled in: a name, 1 year, and <b>Contents: Read and write</b>.</li>
+        <li>Under <b>Repository access</b>, pick <b>Only select repositories</b> → <code>weed-scout</code>.</li>
+        <li>Click <b>Generate token</b>, copy it, and paste it below.</li>
       </ol>
       <label for="tok" class="muted">Token (stays in this browser only)</label>
       <input id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
@@ -113,6 +113,11 @@ function showToken() {
 }
 $('#saveTok').onclick = () => { const v = $('#tok').value.trim(); if (!v) return; store.set(v); $('#tok').value = ''; showToken(); if (pending) upload(pending); };
 $('#forget').onclick = () => { store.set(''); showToken(); };
+// GitHub fills in the new-token form from these (name, 1 year, Contents: Read and write); the date keeps each name unique
+const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
+  name: 'Weed Scout capture ' + new Date().toISOString().slice(0, 10), description: 'Uploads store captures from the Weed Scout bookmark',
+  target_name: 'rwardensky', expires_in: '365', contents: 'write' });
+document.querySelectorAll('a.newtok').forEach((a) => { a.href = NEW_TOKEN_URL; });
 
 // Bookmark code comes from bookmarklet.js next to this page.
 let code = '';
@@ -204,13 +209,17 @@ async function upload(cap) {
   } catch (e) {
     const msg = String(e.message || e);
     // say what actually went wrong: an expired/revoked token (401), missing permission (403 not-accessible), or GitHub's limit
-    const detail = e.status === 401 ? 'Your GitHub token has expired or was revoked. Make a new one (Contents: Read and write on weed-scout), paste it in step 1, and tap the bookmark again.'
+    const detail = e.status === 401 ? 'The GitHub token saved in this browser has expired, so it was removed. This capture is kept: make a new token (the link opens GitHub\'s form filled in; pick Only select repositories → weed-scout), paste it in step 1 and click Save. It uploads right away.'
       : e.limited ? 'GitHub is limiting uploads right now. Wait a few minutes and tap the bookmark again; photos already uploaded are skipped.'
       : e.status === 403 && /not accessible|permission/i.test(e.ghMsg || '') ? 'This token can\'t write to weed-scout. Give it Contents: Read and write on that repository, save it again, and retry.'
       : e.status === 403 ? `GitHub refused the upload: "${e.ghMsg || '403'}". Tap the bookmark again; if it keeps happening, make a new token.`
       : msg;
     status('Upload failed', 'err', detail);
-    if (e.status === 401 || (e.status === 403 && !e.limited)) $('#detail').insertAdjacentHTML('beforeend', ' <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Manage your tokens ↗</a>');
+    if (e.status === 401) {   // a dead token: forget it and show the paste box; pending stays, so Save uploads this capture
+      store.set(''); showToken();
+      $('#detail').insertAdjacentHTML('beforeend', ` <a href="${NEW_TOKEN_URL}" target="_blank" rel="noopener">Make a new token ↗</a>`);
+      $('#tok').focus();
+    } else if (e.status === 403 && !e.limited) $('#detail').insertAdjacentHTML('beforeend', ' <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Manage your tokens ↗</a>');
   } finally { busy = false; }
 }
 showToken();
