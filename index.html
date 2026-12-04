@@ -157,6 +157,18 @@ input[type=number] { width: 90px; font: 14px var(--body); color: var(--fg); back
 .go { font: 600 16px var(--display); color: #fff; background: linear-gradient(90deg, #ff7a59, #e0612f); border: 0; border-radius: 999px; padding: 10px 22px; cursor: pointer; box-shadow: 0 4px 14px rgb(224 97 47 / .35) }
 .go:hover { filter: brightness(1.06) }
 #cartOut:not(:empty) { margin-top: 16px }
+/* shop one store */
+.planner.shop { background: linear-gradient(135deg, #fff 0%, #e9f6ff 100%); border-color: #bfe1fb }
+.shop h2 { margin: 0 0 12px }
+.shop select { border-radius: 14px; padding: 9px 14px; font-size: 15px; max-width: 100% }
+.codein { align-items: center }
+.codein input:not([type=number]) { font: 600 14px ui-monospace, Consolas, monospace; text-transform: uppercase; color: var(--fg); background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 10px; width: 130px }
+.shopmeta { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center }
+#shopOut:not(:empty) { margin-top: 12px }
+#shopOut h3 { margin: 16px 0 8px; font: 600 17px var(--display) }
+.cart .lbl { display: block; color: var(--muted); font-size: 12px }
+#shopOut .alt { flex-direction: column; gap: 2px }
+:root[data-theme="night"] .planner.shop { background: linear-gradient(135deg, #1f2a45 0%, #233247 100%); border-color: #3d5a78 }
 .plans { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px }
 #cartOut > p { margin: 0 }
 .cart { background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; font-size: 13px; display: flex; flex-direction: column; gap: 8px }
@@ -454,6 +466,7 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
     <div id="cartOut"></div>
     </div>
   </section>
+  <section id="shopsec" class="planner shop t-suggest"><div class="empty">Loading stores…</div></section>
   <section id="suggestTab" class="t-suggest"><div class="empty">Loading suggestions…</div></section>
   <section class="t-deals">
     <div id="syncnote"></div>
@@ -880,6 +893,8 @@ function shipFor(vid) {
 }
 function promoFor(vid) {
   if (!S.codes) return null;
+  const mine = W.settings.codes?.[vid];   // a code you added in "Shop one store" (Suggestions tab) wins over the store's own
+  if (mine?.pct > 0) return { code: mine.code, pct: mine.pct, mine: true };
   return (V[vid]?.promos || []).filter((p) => p.pct && !p.firstOrder).sort((a, b) => b.pct - a.pct)[0] || null;
 }
 function orderTotal(vid, lines) {

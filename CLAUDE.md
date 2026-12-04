@@ -22,8 +22,9 @@ tracking numbers or addresses in plain text. The user's GitHub token for capture
   commits `captures/*.json` (and Crysp photo copies in `images/crysp/`) through the GitHub API with the user's token.
   Captures older than 2 days mark items `stale` (unknown stock). **Never work around bot checks or Cloudflare**
   (no curl tricks, no proxies). Arete is left off for that reason.
-- **Site**: `index.html` has three tabs (`#deals`, `#suggest`, `#orders`). `suggest.js` holds suggestions plus the
-  order builder. `orders.js` holds orders and reviews: screenshot import via Tesseract.js in the browser, and an
+- **Site**: `index.html` has three tabs (`#deals`, `#suggest`, `#orders`). `suggest.js` holds suggestions, the
+  order builder and "Shop one store" (one store's best deals plus sample orders; a code typed there is saved in
+  `W.settings.codes` and wins in `promoFor`). `orders.js` holds orders and reviews: screenshot import via Tesseract.js in the browser, and an
   encrypted `vault.json` (AES-256-GCM; the key lives in each device's localStorage and in the `VAULT_KEY` secret).
   `sw.js` gives offline support (network-first, `cache: 'no-cache'`).
 - **Tracking**: `track.mjs` / `track.yml`, **paused since 2026-12-02 at the user's request**: it runs only from

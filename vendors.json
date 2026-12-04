@@ -6,7 +6,7 @@
   "hashmakers": ["710 Labs", "The Bryantist", "Bryantist", "Hash Rosin Company", "Hash Rosin Co", "(HRC)", "Quasi Pharms", "Locked In", "710 Flower", "Stayfly", "Puffin", "Rosintech", "Nicot", "Coffee and Donuts", "Coffee & Donuts", "Papa's Select", "Lavender Farms", "Ethos", "Kalifornia Kollective", "Moxie", "Dablogic", "Hellavated"],
   "vendors": [
     {"id": "jgrows", "name": "Jgrows420", "url": "https://jgrows420.com", "tier": "S", "platform": "shopify", "reddit": ["jgrows", "jgrows420"]},
-    {"id": "kache", "name": "Kache", "url": "https://kachethca.com", "tier": "S", "platform": "woo", "reddit": ["kache"]},
+    {"id": "kache", "name": "Kache", "url": "https://kache.shop", "tier": "S", "platform": "woo", "reddit": ["kache"]},
     {"id": "simplymary", "name": "Simply Mary", "url": "https://simplymary.co", "tier": "S", "platform": "shopify", "reddit": ["simply mary", "simplymary"]},
     {"id": "war", "name": "White Ash Reserve", "url": "https://whiteashreserve.com", "tier": "S", "platform": "browser", "promos": [{"code": "ASH", "pct": 10, "text": "Use code ASH for 10% off product"}], "reddit": ["white ash reserve", "whiteashreserve"]},
     {"id": "cannahaus", "name": "Canna Haus Farms", "url": "https://cannahausfarms.com", "tier": "A", "platform": "shopify", "reddit": ["canna haus", "cannahaus"]},
