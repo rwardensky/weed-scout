@@ -62,8 +62,39 @@ async function get(url, { json = false, gap = 3500, tries = 5 } = {}) {
 
 // ---------- classification ----------
 const EXCLUDE = /gumm|edible|jell(y|ies)|chocolate|tincture|beverage|drink|seltzer|soda|t-?shirt|hoodie|\bhat\b|merch|apparel|gift ?card|sticker|lighter|grinder|\brig\b|banger|torch|bong|pipe\b|carb cap|topical|lotion|capsule|softgel|cookie|candy|syrup|\bpet\b|delta[- ]?8|delta[- ]?9 gumm|mushroom|amanita|kratom|bundle builder|subscription|sample pack|mystery|bottle|bites\b|taffy|\bmints?\b|\bchews?\b|lozenge|honey|caramel|\btea\b|delivery fee|discount|loyalty|testing product|mood ?mats?|\bmats?\b|dab swabs?|\bcbd (flower|hemp)|hemp flower cbd|\bcbg\b|massage oil|\brub\b|balm|accessor|cbd isolate|isolate powder|feminized|autoflower seeds|\bseeds\b|dabber|\bbatter(y|ies)\b|\bkit\b|splashers?|\bliter\b|lollipops?|popsicles?|ice pops?|brookie|\d+\s*pcs\b/i;
+// THC edibles and drinks from online stores (Delta 9 / live rosin gummies, chocolates, baked goods, seltzers).
+// Priced per pack and per mg of THC, not per gram. Strain names like "Orange Soda" or "Girl Scout Cookies" stay
+// with their vape or flower unless an unmistakable edible word is there too ("gummies", "brownies"...).
+const EDIBLE = /gumm|\bedibles?\b|chocolate|brownie|brookie|\bcookies?\b|\bchews?\b|caramel|taffy|lollipop|\bcand(y|ies)\b|seltzer|beverage|\bdrinks?\b|\bsoda\b|\btonic\b|\bshots?\b|tincture|\bsyrup\b|\bbites?\b|jell(y|ies)|lozenge|\btreats?\b|marshmallow|krispie/;
+const EDIBLE_SURE = /gummies|\bedibles?\b|brownies?|brookies?|\bchews\b|seltzers?|beverages?|tinctures?|lozenges?|lollipops?|chocolate bars?|caramels\b/;
+const NOT_EDIBLE = /delta[- ]?8|\bd8\b|\bhhc|thc-?p\b|thcp|thc-?o\b|\bpet\b|\bdogs?\b|mushroom|amanita|kratom|gift ?card|merch|t-?shirt|hoodie|sticker|bundle builder|subscription|mystery|sample pack|wholesale|topical|lotion|\brub\b|balm|capsule|softgel/;
+const NOT_FOOD = /\b(carts?|cartridges?|vapes?|disposables?|pods?|aio|510|pens?|flower|smalls|buds?|pre-?rolls?|joints?|blunts?|hash holes?|badder|batter|budder|diamonds?|sauce|wax|shatter|dablicator|seeds?|grinder|indoor|outdoor|greenhouse|sungrown|living soil|light assist|eighths?|ounces?|oz|grams?|\d+(\.\d+)?\s*g)\b/;
+function isEdible(t) {
+  if (!EDIBLE.test(t) || NOT_EDIBLE.test(t) || NOT_FOOD.test(t)) return false;
+  // THC edibles only, not CBD-only tinctures or CBN sleep gummies
+  const thc = /\bthc|delta[- ]?9|\bd-?9\b/.test(t) || (/rosin|resin/.test(t) && !/\bcbd/.test(t));
+  if (EDIBLE_SURE.test(t)) return thc;
+  // "taffy", "cookies", "soda" or "chocolate" alone is usually a strain name (Gassy Taffy rosin): want a dose or Delta 9
+  return /delta[- ]?9|\bd-?9\b/.test(t) || (/\d+\s*mg\b/.test(t) && thc);
+}
+// mg of THC in one pack: "100mg Total", "10 pieces (200mg)", "10mg THC Each ... 10pcs", "10mg 20pk"
+function packMg(text) {
+  let t = String(text || '').toLowerCase().replace(/,/g, '');
+  t = t.replace(/(\d+(?:\.\d+)?)\s*mg\s*(?:of\s*)?(cbd|cbn|cbg|thcv)\b/g, ' '); // other cannabinoids in the same pack
+  let m;
+  if ((m = t.match(/(\d+(?:\.\d+)?)\s*mg\s*(?:thc\s*|delta[- ]?9\s*)?(?:total|per (?:pack|bag|jar|tin|box|bottle|package|can))/))) return +m[1];
+  if ((m = t.match(/total[^\d]{0,12}(\d+(?:\.\d+)?)\s*mg/))) return +m[1];
+  const each = t.match(/(\d+(?:\.\d+)?)\s*mg\s*(?:thc\s*|delta[- ]?9\s*)?(?:each|per (?:piece|gummy|serving|chew|square|cookie|dose)|\/\s*(?:piece|gummy|serving))/);
+  const count = t.match(/(\d+)\s*(?:pcs?|pieces?|ct|count|pk|pack|gummies|chews|servings)\b/);
+  if (each && count) return +each[1] * +count[1];
+  const all = [...t.matchAll(/(\d+(?:\.\d+)?)\s*mg\b/g)].map((x) => +x[1]);
+  if (!all.length) return null;
+  if (all.length === 1 && count && all[0] <= 25 && +count[1] > 1) return all[0] * +count[1]; // one small dose + a count
+  return Math.max(...all);
+}
 function classify(text) {
   const t = text.toLowerCase();
+  if (isEdible(t)) return 'edible';
   if (EXCLUDE.test(t)) return null;
   if (/\bcbd\b/.test(t) && !/thc/.test(t)) return null; // CBD-only products
   if (/\b(carts?|cartridges?|vapes?|disposables?|pods?|aio|a\.i\.o|all[- ]in[- ]one|510|pens?)\b/.test(t)) return 'vape';
@@ -144,6 +175,7 @@ function makeItem(v, p) {
   // boutique solventless makers often get filed under generic "Concentrates"
   if (category === 'concentrate' && (SOLVENTLESS.some((b) => norm(p.brand).includes(norm(b))) || /solventless|hash|melt|sift|rosin|ice ?water/i.test(p.brand || ''))) category = 'rosin';
   if (!category) return null;
+  if (category === 'edible') return makeEdible(v, p);
   const anyLabelWeight = p.variants.some((y) => parseGrams(y.label));
   // vendors that sell fixed-size jars without saying so (e.g. Quantum's 1g singles); flagged as assumed on the site
   const assumedG = !anyLabelWeight && !parseGrams(p.title) && !/pack|sampler|mystery|bundle|\d+\s*ct\b/i.test(p.title) ? v.defaultGrams?.[category] : null;
@@ -170,6 +202,30 @@ function makeItem(v, p) {
     rating: p.rating ?? null, reviewCount: p.reviewCount ?? null,
     thca: potency(category, [p.title, p.desc, ...(p.tags || []), ...p.variants.map((x) => x.label)].join(' | ')),
     coa: p.coa || null,
+    ...strainInfo(`${p.title} | ${(p.tags || []).join(' ')} | ${p.desc || ''}`),
+  };
+}
+// An edible: no grams; each size gets its THC mg, and the item its cheapest $ per mg in stock (perMg).
+function makeEdible(v, p) {
+  if (/\bcbd\b/i.test(p.title) && !/\bthc|delta[- ]?9|\bd-?9\b/i.test(p.title)) return null; // CBD gummies with a THC tag
+  const titleMg = packMg(p.title), descMg = p.variants.length === 1 ? packMg(p.desc?.slice(0, 600)) : null;
+  const variants = p.variants.map((x) => {
+    const mg = packMg(x.label) ?? titleMg ?? descMg;
+    return { label: x.label || 'Default', grams: null, mg: mg || undefined, price: x.price, compareAt: x.compareAt > x.price ? x.compareAt : null, available: x.available, ppg: null };
+  }).filter((x) => x.price > 0);
+  if (!variants.length) return null;
+  const avail = variants.filter((x) => x.available), pool = avail.length ? avail : variants;
+  const best = pool.filter((x) => x.mg).sort((a, b) => a.price / a.mg - b.price / b.mg)[0] || null;
+  return {
+    id: `${v.id}:${p.handle}`, vendorId: v.id, title: strip(p.title), brand: p.brand || null, category: 'edible',
+    url: p.url, image: p.image || null, variants,
+    available: avail.length > 0, minPrice: Math.min(...pool.map((x) => x.price)),
+    bestPpg: null, bestPpgLabel: best?.label ?? null, bestPpgGrams: null, bestPpgPrice: best?.price ?? null,
+    thcMg: best?.mg ?? null, perMg: best ? +(best.price / best.mg).toFixed(3) : null,
+    onSale: variants.some((x) => x.compareAt),
+    hashmaker: findHashmaker(`${p.title} ${p.brand || ''} ${(p.tags || []).join(' ')}`),
+    thirdParty: isThirdParty(v, p.brand) ? strip(p.brand) : null,
+    rating: p.rating ?? null, reviewCount: p.reviewCount ?? null, thca: null, coa: p.coa || null,
     ...strainInfo(`${p.title} | ${(p.tags || []).join(' ')} | ${p.desc || ''}`),
   };
 }
@@ -756,15 +812,20 @@ const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y)
 const DAY = 864e5;
 const dayStr = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const daysSince = (d) => (Date.now() - new Date(d + 'T12:00:00Z')) / DAY;
+// the day tracking began for this listing's kind: a listing first seen on it was already there, not new
+const firstDay = (H, rec) => (rec.ed && H.since?.edible) || H.started;
 function updateHistory(items) {
   const f = path.join(DIR, 'history.json');
   const H = readJson(f, { started: dayStr(), items: {} });
   const today = dayStr();
   const seen = new Set();
+  // online edibles were first tracked on this day: the ones already listed then aren't "new" (no alert flood)
+  if (!H.since?.edible && items.some((i) => i.category === 'edible' && !i.local)) (H.since ||= {}).edible = today;
   for (const i of items) {
     if (i.stale) continue; // cached rows aren't new observations
     seen.add(i.id);
     const rec = (H.items[i.id] ||= { first: today, h: [] });
+    if (i.category === 'edible' && !i.local) rec.ed = 1;
     const row = [today, i.effPpg ?? null, i.minPrice ?? null, i.available ? 1 : 0];
     const last = rec.h.at(-1);
     if (last && last[0] === today) rec.h[rec.h.length - 1] = row;
@@ -784,7 +845,7 @@ function updateHistory(items) {
     if (cur[1] && win.length > 1 && cur[1] <= Math.min(...win) && Math.max(...win) > cur[1] * 1.03) i.low30 = true;
     let s = h.length - 1; while (s > 0 && h[s - 1][3] === cur[3]) s--;
     if (cur[3] && s > 0 && !h[s - 1][3] && daysSince(h[s][0]) <= 2) i.restocked = h[s][0];
-    if (rec.first > H.started && daysSince(rec.first) <= 2) i.isNew = rec.first;
+    if (rec.first > firstDay(H, rec) && daysSince(rec.first) <= 2) i.isNew = rec.first;
     i.firstSeen = rec.first;
     if (h.length > 1) i.hist = h.slice(-12).map((r) => [r[0], r[1]]);
   }
@@ -823,7 +884,7 @@ function vendorStats() {
         if (now - t(h[n][0]) < 56 * DAY) a.events.push(h[n][0]);
       }
     }
-    if (rec.first > H.started && now - t(rec.first) < 56 * DAY) a.events.push(rec.first);
+    if (rec.first > firstDay(H, rec) && now - t(rec.first) < 56 * DAY) a.events.push(rec.first);
   }
   const out = {};
   for (const [vid, a] of Object.entries(acc)) {
@@ -1033,11 +1094,15 @@ async function main() {
   const vr = Object.fromEntries(vstat.map((v) => [v.id, v.reddit]));
   const VS = vendorStats();
   for (const s of vstat) { s.reliability = VS[s.id]?.reliability || null; s.dropDay = VS[s.id]?.dropDay || null; }
+  // edibles compare on $ per mg of THC, against every in-stock online edible (there are few of them per tier)
+  const edAll = items.filter((i) => i.category === 'edible' && i.perMg && i.available && !i.stale).map((i) => i.perMg);
+  if (edAll.length >= 5) medians['edible:mg'] = +median(edAll).toFixed(3);
   for (const i of items) {
     i.tier = tierOf[i.vendorId];
     i.pinned = !!pinnedOf[i.vendorId];
     const med = medians[`${i.category}:${bucket(i)}`];
-    i.dealRatio = i.effPpg && med ? +(med / i.effPpg).toFixed(2) : null;
+    i.dealRatio = i.category === 'edible' ? (i.perMg && medians['edible:mg'] ? +(medians['edible:mg'] / i.perMg).toFixed(2) : null)
+      : i.effPpg && med ? +(med / i.effPpg).toFixed(2) : null;
     let q = TIER_PTS[i.tier] ?? 10;
     if (i.hashmaker) q += 12; else if (i.thirdParty) q += 6;
     if (i.rating && i.reviewCount) { const bay = (i.rating * i.reviewCount + 4.3 * 5) / (i.reviewCount + 5); q += Math.max(0, Math.min(20, ((bay - 3.5) / 1.5) * 20)); } else q += 8;

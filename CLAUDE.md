@@ -10,6 +10,8 @@ tracking numbers or addresses in plain text. The user's GitHub token for capture
   Square, `jsonld` (product pages from sitemaps: Quantum Exotics on Wix, WNC on BigCommerce, Preston, Well Crafted),
   `browser` (captures). Adds shipping-aware $/g (`effPpg`, `shipPrice`), promo codes (`codePpg`), Reddit buzz,
   lab reports matched from store lab pages, strain type/effects, store shipping policy (`noShip`, `shipPolicy`).
+  Online THC edibles (`isEdible`, `makeEdible`) are priced per pack and per mg (`thcMg`, `perMg`, deal vs the
+  `edible:mg` median); `history.json` `since.edible` keeps ones already listed on the first day from counting as new.
   `cache/` (gitignored) holds raw catalogs, the Reddit archive and page caches. `--only a,b` and `--no-reddit` are handy.
 - **Refresh**: the user's desktop PC (always on) runs `local/refresh.ps1` every 2 hours (Task Scheduler, set up with
   `local/setup-runner.ps1`, working in its own clone `~/weed-scout-runner`). The laptop (RYAN_LAPTOP) has the same task

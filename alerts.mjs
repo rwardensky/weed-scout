@@ -30,6 +30,7 @@ const cents = (n) => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
 function fullPrice(i, withCode = false) {
   const grams = i.effGrams || i.bestPpgGrams;
   if (i.local) return grams ? `${cents(i.bestPpgPrice ?? i.minPrice)} for ${grams}g in store (${money(i.effPpg)}/g)` : `${cents(i.minPrice)} in store`;
+  if (i.category === 'edible') return `${cents(i.bestPpgPrice ?? i.minPrice)}${i.thcMg ? ` for ${i.thcMg}mg THC (${money(i.perMg * 10)}/10mg)` : ''}`;
   if (!grams || !i.effPpg) return `${cents(i.minPrice)} (no weight listed)`;
   const v = (i.variants || []).find((x) => x.label === i.shipLabel) || (i.variants || []).find((x) => x.label === i.bestPpgLabel);
   const sticker = v?.price ?? i.bestPpgPrice;
@@ -180,7 +181,10 @@ if (digestDue) {
     if (top.length) sections.push({ h: `Top ${label}`, rows: top.map(line) });
   }
   const weekAgo = (d) => d && (Date.now() - new Date(d + 'T12:00:00Z')) / 864e5 <= 7;
-  const fresh = data.items.filter((i) => i.available && i.tier === 'S' && weekAgo(i.firstSeen) && i.firstSeen > (read('history.json', {}).started || '')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 5);
+  const hist = read('history.json', {});
+  // edibles already listed on the day online edibles were first tracked aren't news
+  const since = (i) => (i.category === 'edible' && !i.local && hist.since?.edible) || hist.started || '';
+  const fresh = data.items.filter((i) => i.available && i.tier === 'S' && weekAgo(i.firstSeen) && i.firstSeen > since(i)).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 5);
   for (const v of data.vendors.filter((x) => x.local && x.count)) {
     const top = data.items.filter((i) => i.vendorId === v.id && !i.stale && i.value && ratings[i.id]?.r !== -1).sort((a, b) => b.value - a.value).slice(0, 4);
     if (top.length) sections.push({ h: `${v.name} best deals${v.discount ? ` (with your ${v.discount.pct}%)` : ''}`, rows: top.map(line) });

@@ -571,7 +571,8 @@ function myQ(i) {
   return Math.round(clamp(q, 0, 100));
 }
 const myV = (i) => { const d = dr(i); return d ? Math.round(myQ(i) * Math.sqrt(clamp(d, 0.5, 2))) : null; };
-const mgPer$ = (i) => (i.thca && pp(i) ? Math.round((i.thca * 10) / pp(i)) : null);
+// mg of THC(a) per dollar: from the potency and $/g, or for an online edible straight from its mg per pack
+const mgPer$ = (i) => (i.category === 'edible' && i.perMg ? Math.round(1 / i.perMg) : i.thca && pp(i) ? Math.round((i.thca * 10) / pp(i)) : null);
 async function loadRemoteWatch() {
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/watchlist.json?ref=main&t=${Date.now()}`, { headers: token() ? { Authorization: 'Bearer ' + token() } : {} });
@@ -646,7 +647,7 @@ function visible() {
     if (S.vendor && i.vendorId !== S.vendor) return false;
     if (S.instock && (!i.available || i.stale)) return false; // stale = an old capture or a store that failed: stock unknown
     if (S.hm && !(i.hashmaker || i.thirdParty)) return false;
-    if (S.sized && !pp(i) && !(i.local && i.category === 'edible')) return false;
+    if (S.sized && !pp(i) && i.category !== 'edible') return false; // edibles are priced per mg instead
     if (S.moved && !moved(i)) return false;
     if (q && !`${i.title} ${V[i.vendorId]?.name} ${i.hashmaker || ''} ${i.thirdParty || ''}`.toLowerCase().includes(q)) return false;
     return true;
@@ -701,6 +702,7 @@ function codeOrder(i) {
 }
 function total(i) {
   if (i.local) return i.bestPpgPrice ?? i.minPrice;
+  if (i.category === 'edible') { const p = i.bestPpgPrice ?? i.minPrice; return p != null ? Math.round((p + shipCost(i.vendorId, p)) * 100) / 100 : null; } // the best-per-mg pack
   if (!i.effPpg) return i.minPrice != null ? i.minPrice + shipCost(i.vendorId, i.minPrice) : null;
   const co = codeOrder(i); if (co) return co.total;
   return i.shipPrice ?? i.bestPpgPrice;
@@ -711,6 +713,10 @@ function priceCell(i) {
     const d = V[i.vendorId]?.discount;
     const top = i.effPpg ? `${money(i.effPpg)}/g` : money(i.minPrice);
     return `<div class="num price"><b>${cents(total(i))}</b><small>${i.effPpg ? top : ''}${i.effGrams ? ' · ' + i.effGrams + 'g' : ''}</small><small>in store${d ? `, ${d.pct}% ${esc(d.label)} off` : ''}</small></div>`;
+  }
+  if (i.category === 'edible') { // online edibles: priced per pack and per mg of THC
+    const p = i.bestPpgPrice ?? i.minPrice, sh = shipCost(i.vendorId, p);
+    return `<div class="num price" title="Pack price plus shipping${i.bestPpgLabel && i.bestPpgLabel !== 'Default' ? ` (${esc(i.bestPpgLabel)})` : ''}"><b>${cents(total(i))}</b><small>${i.thcMg ? `${i.thcMg}mg THC · ${money(i.perMg * 10)}/10mg` : 'mg not listed'}</small><small>${sh ? `incl. ~${cents(sh)} shipping` : 'free shipping'}</small></div>`;
   }
   if (!i.effPpg) return `<div class="num price"><b>~${cents(total(i))}</b><small>no weight listed</small><small>with est. shipping</small></div>`;
   const co = codeOrder(i);
@@ -748,15 +754,16 @@ function detailsHtml(i) {
       const k = `${x.grams ?? x.label}|${x.price}`;
       const pack = sizeSiblings(i).length ? it.title.match(/(([^)]*(?:eighths?|halves|ounces?|sampler|pack)[^)]*))/i)?.[1] : null;
       const label = (x.grams ? `${x.grams}g${x.assumed ? ' (assumed)' : ''}` : x.label || '—') + (pack ? ` · ${pack}` : '');
-      const r = bySize.get(k) || { label, price: x.price, ppg: x.ppg, n: 0, inStock: 0, url: it.id !== i.id ? it.url : null, cur: it.id === i.id };
+      const r = bySize.get(k) || { label, price: x.price, ppg: x.ppg, mg: x.mg, n: 0, inStock: 0, url: it.id !== i.id ? it.url : null, cur: it.id === i.id };
       r.n++; if (x.available) r.inStock++; bySize.set(k, r);
     }
   }
-  const sizes = `<tr class="note"><th>Size</th><th class="n">Price</th><th class="n">${i.local ? 'You pay' : 'With shipping'}</th><th class="n">$/g</th></tr>` + [...bySize.values()].sort((a, b) => a.price - b.price).slice(0, 12).map((r) => {
+  const ed = i.category === 'edible' && !i.local; // online edibles: THC mg per pack instead of $/g
+  const sizes = `<tr class="note"><th>Size</th><th class="n">Price</th><th class="n">${i.local ? 'You pay' : 'With shipping'}</th><th class="n">${ed ? 'THC' : '$/g'}</th></tr>` + [...bySize.values()].sort((a, b) => a.price - b.price).slice(0, 12).map((r) => {
     const tot = Number(r.price) + (i.local ? 0 : shipCost(i.vendorId, r.price));
     const g = r.ppg ? r.price / r.ppg : null;
     const lab = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a>` : esc(r.label);
-    return `<tr><td>${lab}${r.n > 1 ? ` <span class="note">${r.inStock}/${r.n} flavors in stock</span>` : r.inStock ? '' : ' <span class="tag oos">sold out</span>'}</td><td class="n">${cents(r.price)}</td><td class="n"><b>${cents(+tot.toFixed(2))}</b></td><td class="n">${g ? money(tot / g) + '/g' : '—'}</td></tr>`;
+    return `<tr><td>${lab}${r.n > 1 ? ` <span class="note">${r.inStock}/${r.n} flavors in stock</span>` : r.inStock ? '' : ' <span class="tag oos">sold out</span>'}</td><td class="n">${cents(r.price)}</td><td class="n"><b>${cents(+tot.toFixed(2))}</b></td><td class="n">${ed ? (r.mg ? `${r.mg}mg` : '—') : g ? money(tot / g) + '/g' : '—'}</td></tr>`;
   }).join('');
   const rs = i.redditSays || [];
   const reddit = `<div><h3>What Reddit says</h3>${rs.length
@@ -783,8 +790,8 @@ function detailsHtml(i) {
       <label class="note" for="n-${esc(i.id)}" style="display:block;margin-top:8px">Notes</label>
       <textarea class="mynote" id="n-${esc(i.id)}" data-note="${esc(i.id)}" rows="2" maxlength="300" placeholder="Taste, effect, would you rebuy?">${esc(my.note || '')}</textarea>
       <p class="note">Your thumbs move this product ±, and nudge everything from ${esc(v.name)}${VA[i.vendorId] ? ` (you're ${VA[i.vendorId] > 0 ? 'positive' : 'negative'} on them so far)` : ''}.</p>
-      <h3 style="margin-top:12px">Price alert</h3>
-      <div class="row"><label class="note" for="t-${esc(i.id)}">Telegram me at or under $</label><input type="number" id="t-${esc(i.id)}" data-target="${esc(i.id)}" min="1" step="0.5" value="${W.targets[i.id] ?? ''}" placeholder="${pp(i) ? Math.floor(pp(i) * 0.85) : ''}" inputmode="decimal"><span class="note">/g</span></div>
+      ${ed ? '' : `<h3 style="margin-top:12px">Price alert</h3>
+      <div class="row"><label class="note" for="t-${esc(i.id)}">Telegram me at or under $</label><input type="number" id="t-${esc(i.id)}" data-target="${esc(i.id)}" min="1" step="0.5" value="${W.targets[i.id] ?? ''}" placeholder="${pp(i) ? Math.floor(pp(i) * 0.85) : ''}" inputmode="decimal"><span class="note">/g</span></div>`}
       <h3 style="margin-top:12px">I bought this</h3>
       <div class="row buy" data-buy="${esc(i.id)}">
         <select aria-label="Size bought">${i.variants.map((x, k) => x.price > 0 ? `<option value="${k}" data-price="${x.price}" ${x.label === i.shipLabel ? 'selected' : ''}>${esc(x.grams ? x.grams + 'g' : x.label)} · ${money(x.price)}</option>` : '').join('')}</select>
