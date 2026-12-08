@@ -1,8 +1,9 @@
-// Weed Scout — Orders & reviews tab.
-// Add an order by uploading a screenshot (read on this device with Tesseract OCR, then you confirm) or by typing it.
+// Weed Scout — Reviews tab.
+// Add an order by uploading photos or screenshots (read on this device with Tesseract OCR, then you confirm), by typing
+// it, or from an "add" link Claude makes from order photos sent in chat (#add=<base64url JSON>, read once, never sent).
+// Every item in a saved order goes straight to "Ready to review" (package tracking was removed in Dec 2026).
 // Orders and reviews are kept in a "vault": on this device, and — once private sync is on — in vault.json in the
-// repo, encrypted with a key only your devices and the tracking job know (the repo is public). The tracking job
-// (track.mjs, GitHub Actions) asks Ship24 where each package is and writes the arrival date back into the vault.
+// repo, encrypted with a key only your devices know (the repo is public).
 // Uses globals from index.html: $, esc, money, cents, shortDate, D, V, W, ls, token, REPO, CAT_ICON, thumb, changed, renderStash.
 (() => {
   const VKEY = 'ws-vault', KKEY = 'ws-vault-key';
@@ -12,6 +13,7 @@
   let V0 = ls.get(VKEY, null) || { orders: [], reviews: [], updatedAt: 0 };
   let remoteSha = null, syncState = 'local', syncMsg = '', pushTimer = null, editor = null, ocrBusy = '';
   const UI = { reviewSort: 'new', reviewStore: '', openReview: null, showDelivered: false, showKey: false };
+  let shotQueue = [];
 
   // bring over orders saved by the earlier device-only tracker
   const legacy = ls.get('ws-orders', null);
@@ -39,7 +41,7 @@
   // ---------- sync with vault.json ----------
   function merge(a, b) {
     const pick = (x, y) => { const m = new Map(); for (const r of [...(x || []), ...(y || [])]) { const c = m.get(r.id); if (!c || (r.updatedAt || 0) > (c.updatedAt || 0)) m.set(r.id, r); } return [...m.values()]; };
-    return { orders: pick(a.orders, b.orders), reviews: pick(a.reviews, b.reviews), tracking: (b.tracking?.lastRun || 0) > (a.tracking?.lastRun || 0) ? b.tracking : a.tracking || b.tracking, updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
+    return { orders: pick(a.orders, b.orders), reviews: pick(a.reviews, b.reviews), updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0) };
   }
   const same = (a, b) => JSON.stringify({ o: a.orders, r: a.reviews }) === JSON.stringify({ o: b.orders, r: b.reviews });
   const api = (path, opts = {}) => fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, { ...opts, cache: 'no-store', headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json', ...(opts.headers || {}) } });
@@ -60,7 +62,7 @@
     await loadBuzz();
     render();
   }
-  // what Reddit says about things you bought (written by the tracking job, encrypted like the vault)
+  // what Reddit says about things you bought (vault-buzz.json, last written by the old tracking job; encrypted like the vault)
   let BUZZ = ls.get('ws-buzz', {});
   async function loadBuzz() {
     if (!token() || !key() || syncState === 'badkey') return;
@@ -113,15 +115,6 @@
   }
 
   // ---------- carriers, stores, products ----------
-  function carrierOf(raw) {
-    const t = (raw || '').replace(/[\s-]/g, '').toUpperCase();
-    if (!t) return null;
-    if (/^1Z[0-9A-Z]{16}$/.test(t)) return { name: 'UPS', url: `https://www.ups.com/track?tracknum=${t}` };
-    if (/^9[1-5]\d{18,24}$/.test(t) || /^420\d{5}9\d{19,25}$/.test(t) || /^[A-Z]{2}\d{9}US$/.test(t)) return { name: 'USPS', url: `https://tools.usps.com/go/TrackConfirmAction?tLabels=${t}` };
-    if (/^\d{12}$|^\d{15}$/.test(t)) return { name: 'FedEx', url: `https://www.fedex.com/fedextrack/?trknbr=${t}` };
-    if (/^\d{10}$/.test(t)) return { name: 'DHL', url: `https://www.dhl.com/us-en/home/tracking/tracking-express.html?tracking-id=${t}` };
-    return { name: 'USPS', url: `https://tools.usps.com/go/TrackConfirmAction?tLabels=${t}` };
-  }
   function storeOrderPage(vid) {
     const v = V[vid] || {}; if (!v.url) return null;
     const woo = v.platform === 'woo' || ['war', 'crysp', 'hellomary'].includes(vid);
@@ -161,13 +154,6 @@
       const words = [];
       for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) words.push({ t: w.text, c: w.confidence, ...w.bbox });
       const parsed = parseOrderText(data.text, words);
-      // a "your order shipped" email: tracking number but no items → add it to the order you already saved
-      if (parsed.track && !parsed.items.length) {
-        const o = live(V0.orders).filter((x) => x.status !== 'delivered' && (!parsed.vid || x.vid === parsed.vid) && (!x.track || x.track.replace(/\s/g, '') !== parsed.track))
-          .sort((a, b) => !!a.track - !!b.track || b.date.localeCompare(a.date))[0];
-        if (o) { o.track = parsed.track; o.status = 'shipped'; delete o.trk; o.updatedAt = now(); flash = `📦 Added tracking ${parsed.track} to your ${V[o.vid]?.name || ''} order${o.num ? ` #${o.num}` : ''}.`; save(); return; }
-        flash = 'That looks like a shipping email, but there\'s no matching order yet. Add the order below (or its confirmation screenshot first).';
-      }
       openEditor(parsed, true);
     } catch (e) { ocrBusy = ''; openEditor({ items: [] }, true); editor.warn = `Couldn't read that image (${e.message || e}). Type the details below instead.`; render(); }
   }
@@ -271,7 +257,6 @@
     const totalLine = lines.filter((l) => /\btotal\b/i.test(l) && !/sub ?total/i.test(l)).pop();
     const amt = (l) => [...(l || '').matchAll(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/g)].map((m) => +m[1].replace(/,/g, ''));
     out.total = amt(totalLine).pop() ?? (amt(all).length ? Math.max(...amt(all)) : null);
-    out.track = (all.replace(/\s(?=\d{4}\b)/g, '').match(/\b(1Z[0-9A-Z]{16}|9[1-5]\d{18,24}|[A-Z]{2}\d{9}US)\b/) || [])[1] || '';
     // items: every "1 × Name - 3.5g" anywhere in a line (order tables put the first item mid-row, after the date),
     // else "Name × 2", else lines that name a size; prices and status words are trimmed off
     const clean = (n) => n.replace(/(\d)\s?[¢€£]g?(?![a-z])/gi, '$1g').replace(/(\d)\s?q\b/g, '$1g').replace(/\$\s?\d[\d,.]*.*$/, '').replace(/\b(processing|completed|shipped|on hold|pending)\b.*$/i, '')
@@ -320,9 +305,31 @@
     return out;
   }
 
+  function nextShot() { if (!editor && !ocrBusy && shotQueue.length) readScreenshot(shotQueue.shift()); }
+  // ---------- orders Claude read from photos sent in chat: #add=<base64url of {orders:[{store,date,total,items:[{name,qty,price}]}]}> ----------
+  function takeImport() {
+    if (!location.hash.startsWith('#add=')) return;
+    const code = location.hash.slice(5);
+    history.replaceState(null, '', location.pathname + location.search + '#orders');
+    let data;
+    try { data = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))))); }
+    catch { flash = "That add link didn't read right. Ask Claude for a fresh one."; return; }
+    let added = 0, items = 0, dup = 0;
+    for (const x of data.orders || []) {
+      const vid = (D?.vendors || []).find((v) => v.id === x.store || v.name.toLowerCase() === String(x.store || '').toLowerCase())?.id || x.store || '';
+      const ref = x.ref || `${vid}|${x.date}|${x.total}`;
+      if (live(V0.orders).some((o) => o.ref === ref)) { dup++; continue; }
+      const its = (x.items || []).filter((it) => it.name).map((it) => { const p = matchProduct(vid, it.name); return { id: uid(), name: it.name, qty: it.qty || 1, price: it.price ?? null, grams: gramsIn(it.name), productId: p?.id || null, received: true, reviewId: null, skip: false }; });
+      V0.orders.push({ id: uid(), ref, vid, num: '', date: x.date || today(), total: x.total ?? null, items: its, from: 'claude', updatedAt: now() });
+      added++; items += its.length;
+    }
+    flash = added ? `Added ${added} order${added > 1 ? 's' : ''} from Claude: ${items} thing${items > 1 ? 's' : ''} to review below.${dup ? ` (${dup} already here, skipped.)` : ''}` : dup ? 'Those orders are already here.' : 'That add link had no orders in it.';
+    if (added) save();
+  }
+
   // ---------- the add / edit form ----------
   function openEditor(seed = {}, fromShot = false) {
-    editor = { id: seed.id || null, vid: seed.vid || '', num: seed.num || '', date: seed.date || today(), total: seed.total ?? '', track: seed.track || '', items: (seed.items?.length ? seed.items : [{ name: '', qty: 1 }]).map((x) => ({ ...x })), fromShot, raw: seed.raw || '' };
+    editor = { id: seed.id || null, vid: seed.vid || '', num: seed.num || '', date: seed.date || today(), total: seed.total ?? '', items: (seed.items?.length ? seed.items : [{ name: '', qty: 1 }]).map((x) => ({ ...x })), fromShot, raw: seed.raw || '' };
     render();
     setTimeout(() => $('#oEdit')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
@@ -338,7 +345,7 @@
         <button class="linkbtn" data-eact="rm" aria-label="Remove item">✕</button></div>`;
     }).join('');
     return `<div class="card oedit" id="oEdit">
-      <h3>${editor.id ? 'Edit order' : editor.fromShot ? '📸 Check what I read' : 'New order'}</h3>
+      <h3>${editor.id ? 'Edit order' : editor.fromShot ? '📸 Check what I read' : 'New order'}${shotQueue.length ? ` <span class="note">${shotQueue.length} more photo${shotQueue.length > 1 ? 's' : ''} after this</span>` : ''}</h3>
       ${editor.fromShot && !editor.id ? '<p class="note">Read from your screenshot on this device; the image isn\'t saved anywhere. Fix anything it got wrong, then save.</p>' : ''}
       ${editor.warn ? `<p class="banner">${esc(editor.warn)}</p>` : ''}
       <div class="eform">
@@ -346,16 +353,15 @@
         <label><span>Order #</span><input id="eNum" value="${esc(editor.num)}" autocomplete="off"></label>
         <label><span>Ordered</span><input id="eDate" type="date" value="${esc(editor.date)}"></label>
         <label><span>Total paid</span><span class="money-in sm">$<input id="eTotal" type="number" step="0.01" min="0" value="${editor.total ?? ''}" inputmode="decimal"></span></label>
-        <label class="wide"><span>Tracking # (add it now or later)</span><input id="eTrack" value="${esc(editor.track)}" autocomplete="off" placeholder="e.g. 9400 1118 9922 …"></label>
       </div>
       <div class="eitems"><span class="lbl">What you ordered</span>${items}<button class="linkbtn" data-eact="add">+ Add another item</button></div>
       <datalist id="eList">${(D?.items || []).filter((i) => !editor.vid || i.vendorId === editor.vid).slice(0, 400).map((i) => `<option value="${esc(i.title)}">`).join('')}</datalist>
-      <div class="row"><button class="go" data-eact="save">Save order</button><button class="chip" data-eact="cancel">Cancel</button>${editor.raw ? '<details class="note"><summary>Text I read</summary><pre class="rawtext"></pre></details>' : ''}</div>
+      <div class="row"><button class="go" data-eact="save">Save and review</button><button class="chip" data-eact="cancel">Cancel</button>${editor.raw ? '<details class="note"><summary>Text I read</summary><pre class="rawtext"></pre></details>' : ''}</div>
     </div>`;
   }
   function readEditor() {
     editor.vid = $('#eStore').value; editor.num = $('#eNum').value.trim().replace(/^#/, ''); editor.date = $('#eDate').value || today();
-    editor.total = $('#eTotal').value === '' ? '' : +$('#eTotal').value; editor.track = $('#eTrack').value.trim();
+    editor.total = $('#eTotal').value === '' ? '' : +$('#eTotal').value;
     editor.items = [...document.querySelectorAll('#oEdit .eitem')].map((el, k) => ({ ...editor.items[k], qty: +el.querySelector('.eqty').value || 1, name: el.querySelector('.ename').value.trim() }));
   }
   function saveEditor() {
@@ -363,18 +369,18 @@
     if (!editor.vid) { editor.warn = 'Pick the store first.'; render(); return; }
     const items = editor.items.filter((x) => x.name).map((x) => { const p = matchProduct(editor.vid, x.name); return { id: x.id || uid(), name: x.name, qty: x.qty || 1, grams: gramsIn(x.name) ?? (p ? null : null), productId: p?.id || x.productId || null, received: x.received || false, reviewId: x.reviewId || null, skip: x.skip || false }; });
     const prev = editor.id && V0.orders.find((o) => o.id === editor.id);
-    const o = { ...(prev || {}), id: editor.id || uid(), vid: editor.vid, num: editor.num, date: editor.date, total: editor.total === '' ? null : editor.total, items, track: editor.track, updatedAt: now() };
-    if (prev && prev.track !== o.track) delete o.trk; // new tracking number: start fresh
-    o.status = prev?.status === 'delivered' ? 'delivered' : o.track ? 'shipped' : 'ordered';
+    const o = { ...(prev || {}), id: editor.id || uid(), vid: editor.vid, num: editor.num, date: editor.date, total: editor.total === '' ? null : editor.total, items, updatedAt: now() };
     if (!prev) V0.orders.push(o); else V0.orders[V0.orders.indexOf(prev)] = o;
-    editor = null; save();
+    if (!prev) flash = `Saved. ${items.length} thing${items.length > 1 ? 's' : ''} from ${V[o.vid]?.name || 'that store'} ${items.length > 1 ? 'are' : 'is'} ready to review below.`;
+    editor = null; save(); nextShot();
   }
 
   // ---------- reviews ----------
   const SCORES = [['taste', 'Taste'], ['smell', 'Smell'], ['potency', 'Potency'], ['effect', 'Effect'], ['value', 'Value']];
   function toReview() {
     const out = [];
-    for (const o of live(V0.orders)) if (o.status === 'delivered' || o.items.some((x) => x.received)) for (const it of o.items) if ((it.received || o.status === 'delivered') && !it.reviewId && !it.skip) out.push({ o, it });
+    for (const o of live(V0.orders)) for (const it of o.items) if (!it.reviewId && !it.skip) out.push({ o, it });
+    out.sort((a, b) => b.o.date.localeCompare(a.o.date));
     return out;
   }
   const stars = (n, name = '') => `<span class="stars" ${name ? `data-stars="${name}"` : ''} aria-label="${n || 0} of 5">${[1, 2, 3, 4, 5].map((k) => `<button type="button" data-v="${k}" class="${k <= (n || 0) ? 'on' : ''}" aria-label="${k} star${k > 1 ? 's' : ''}">★</button>`).join('')}</span>`;
@@ -406,36 +412,18 @@
   }
 
   // ---------- rendering ----------
-  const STEPS = ['ordered', 'shipped', 'out_for_delivery', 'delivered'];
-  function stepOf(o) { if (o.status === 'delivered' || o.trk?.milestone === 'delivered') return 3; if (o.trk?.milestone === 'out_for_delivery') return 2; return o.track ? 1 : 0; }
   const fmtDay = (iso) => { const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); };
   const daysAgo = (d) => Math.max(0, Math.round((now() - new Date(d + 'T12:00:00')) / 864e5));
   const ago = (t) => { const m = Math.round((now() - t) / 6e4); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
-  function etaLine(o) {
-    const t = o.trk;
-    if (o.status === 'delivered') return `Delivered${o.deliveredAt ? ` ${fmtDay(o.deliveredAt)}` : ''}`;
-    if (!t) return o.track ? (V0.tracking?.hasKey ? 'Shipped · waiting for the first tracking check' : 'Shipped · arrival dates appear once automatic tracking is set up (bottom of this page)') : daysAgo(o.date) >= 5 ? '<span class="late">No tracking yet after 5 days. Check with the store.</span>' : 'Waiting for a tracking number';
-    const MS = { info_received: 'Label created', in_transit: 'In transit', out_for_delivery: 'Out for delivery today', failed_attempt: 'Delivery attempted', available_for_pickup: 'Ready for pickup', exception: 'Problem with delivery', pending: 'Waiting for the carrier' };
-    let s = MS[t.milestone] || 'In transit';
-    if (t.eta && t.milestone !== 'out_for_delivery') {
-      const due = new Date(t.eta.slice(0, 10) + 'T23:59:00');
-      s += due < new Date() ? ` · <span class="late">running late (was due ${fmtDay(t.eta)})</span>` : ` · arriving <b>${fmtDay(t.eta)}</b>${t.etaTo && t.etaTo.slice(0, 10) !== t.eta.slice(0, 10) ? `–${fmtDay(t.etaTo)}` : ''}`;
-    }
-    return s;
-  }
   function orderCard(o) {
-    const v = V[o.vid] || {}, c = carrierOf(o.track), page = storeOrderPage(o.vid), step = stepOf(o);
+    const v = V[o.vid] || {}, page = storeOrderPage(o.vid);
     const its = o.items.map((it) => { const p = it.productId && D?.items.find((i) => i.id === it.productId); return `<li>${it.qty > 1 ? `${it.qty} × ` : ''}${p ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(it.name)}</a>` : esc(it.name)}${itemRatings(it, o.vid)}</li>`; }).join('');
-    return `<div class="order st${step}" data-oid="${o.id}">
+    return `<div class="order" data-oid="${o.id}">
       <div class="ohead"><b>${esc(v.name || o.vid)}${o.num ? ` <span class="note">#${esc(o.num)}</span>` : ''}</b><span class="note">${o.total != null ? cents(+o.total) : ''}</span></div>
-      <div class="steps" aria-label="Status: ${['Ordered', 'Shipped', 'Out for delivery', 'Delivered'][step]}">${['Ordered', 'Shipped', 'Out for delivery', 'Delivered'].map((l, k) => `<span class="${k <= step ? 'done' : ''}">${l}</span>`).join('')}</div>
-      <div class="eta">${etaLine(o)}</div>
-      ${o.trk?.last ? `<div class="note">Latest: ${esc(o.trk.last.status || '')}${o.trk.last.location ? `, ${esc(o.trk.last.location)}` : ''}${o.trk.last.at ? ` · ${fmtDay(o.trk.last.at)}` : ''}</div>` : ''}
       <div class="note">Ordered ${shortDate(o.date)} (${daysAgo(o.date) ? `${daysAgo(o.date)} days ago` : 'today'})</div>
       ${its ? `<ul class="oitems">${its}</ul>` : ''}
       <div class="row">
-        ${c ? `<a class="watchbtn" href="${esc(c.url)}" target="_blank" rel="noopener">📍 ${esc(c.name)} tracking</a>` : `<input class="otrack" placeholder="Paste tracking #" aria-label="Tracking number" autocomplete="off"><button class="watchbtn" data-oact="track">Save</button>`}
-        ${o.status !== 'delivered' ? '<button class="watchbtn" data-oact="received">✅ Got it</button>' : o.stashed ? '' : '<button class="watchbtn" data-oact="stash" title="Adds it to My stash (and to run-out reminders)">Add to my stash</button>'}
+        ${o.stashed ? '' : '<button class="watchbtn" data-oact="stash" title="Adds it to My stash (and to run-out reminders)">Add to my stash</button>'}
         ${page ? `<a class="linkbtn" href="${esc(page)}" target="_blank" rel="noopener">Store order page</a>` : ''}
         <button class="linkbtn" data-oact="edit">Edit</button><button class="linkbtn" data-oact="del">Remove</button>
       </div></div>`;
@@ -452,10 +440,8 @@
       <div class="row"><button class="linkbtn" data-ract="edit" data-rid="${r.id}">Edit</button><button class="linkbtn" data-ract="del" data-rid="${r.id}">Delete</button></div></div>`;
   }
   function syncCard() {
-    const t = V0.tracking || {};
-    const trackTxt = t.hasKey ? `🚚 Arrival dates: on · checked ${t.lastRun ? ago(t.lastRun) : 'soon'}${t.error ? ` · <span class="late">${esc(t.error)}</span>` : ''}` : '🚚 Arrival dates: off until the free Ship24 key is added (steps below)';
     const lines = {
-      local: '💾 Saved on this device only. Connect GitHub on the <a href="capture.html">capture page</a> to sync privately across your devices and turn on automatic arrival dates.',
+      local: '💾 Saved on this device only. Connect GitHub on the <a href="capture.html">capture page</a> to sync privately across your devices.',
       nokey: 'Private sync is ready to turn on.',
       on: `🔒 Private sync on: orders and reviews are encrypted before they leave this device.${syncMsg ? ` <span class="late">${esc(syncMsg)}</span>` : ''}`,
       offline: '💾 Offline: changes are saved here and sync when you\'re back.',
@@ -464,55 +450,45 @@
     };
     const k = key();
     return `<details class="card synccard" ${syncState === 'nokey' || syncState === 'badkey' ? 'open' : ''}>
-      <summary><span>${lines[syncState] || lines.local}</span>${syncState === 'on' ? `<span class="note">${trackTxt}</span>` : ''}</summary>
+      <summary><span>${lines[syncState] || lines.local}</span></summary>
       ${token() ? `<div class="keybox">
-        ${k && syncState !== 'badkey' ? `<p class="note">Your private key: use it on your other devices (paste it here on each one) and as the <code>VAULT_KEY</code> secret for automatic tracking.</p>
+        ${k && syncState !== 'badkey' ? `<p class="note">Your private key: use it on your other devices (paste it here on each one).</p>
           <div class="row"><input readonly class="keyval" value="${UI.showKey ? esc(k) : '••••••••••••••••••••••••••••'}" aria-label="Private key"><button class="chip" data-kact="show">${UI.showKey ? 'Hide' : 'Show'}</button><button class="chip" data-kact="copy">Copy key</button></div>`
           : `<p class="note">${syncState === 'badkey' ? 'Paste the key from the device where you turned sync on.' : 'Turn it on here once, then paste the same key on your other devices.'}</p>
           <div class="row">${syncState !== 'badkey' ? '<button class="go" data-kact="new">Turn on private sync</button><span class="note">or</span>' : ''}<input class="keyin" placeholder="Paste key from another device" aria-label="Paste key" autocomplete="off"><button class="chip" data-kact="paste">Use this key</button></div>`}
       </div>` : ''}
-      <div class="setup note">
-        <b>Automatic arrival dates (one-time setup, free):</b>
-        <ol><li>Turn on private sync above and copy your key.</li>
-        <li>On GitHub: <a href="https://github.com/${REPO}/settings/secrets/actions/new" target="_blank" rel="noopener">add a secret</a> named <code>VAULT_KEY</code> with that key.</li>
-        <li>Make a free <a href="https://dashboard.ship24.com/register" target="_blank" rel="noopener">Ship24 account</a> and copy its API key, then add a secret named <code>SHIP24_API_KEY</code>.</li></ol>
-        The tracking job then checks every few hours, fills in arrival dates here, and messages you on Telegram when a package is out for delivery or delivered. Ship24's free plan covers 10 new shipments a month.
-      </div>
     </details>`;
   }
   function render() {
     const el = $('#ordersTab'); if (!el) return;
     const orders = live(V0.orders), reviews = live(V0.reviews);
-    const coming = orders.filter((o) => o.status !== 'delivered').sort((a, b) => stepOf(b) - stepOf(a) || (a.trk?.eta || 'z').localeCompare(b.trk?.eta || 'z') || b.date.localeCompare(a.date));
-    const done = orders.filter((o) => o.status === 'delivered').sort((a, b) => (b.deliveredAt || b.date).localeCompare(a.deliveredAt || a.date));
+    const done = [...orders].sort((a, b) => b.date.localeCompare(a.date));
     const queue = toReview();
     let revs = reviews.filter((r) => !UI.reviewStore || r.vid === UI.reviewStore);
     revs.sort(UI.reviewSort === 'best' ? (a, b) => b.stars - a.stars || b.date.localeCompare(a.date) : UI.reviewSort === 'worst' ? (a, b) => a.stars - b.stars || b.date.localeCompare(a.date) : (a, b) => b.date.localeCompare(a.date));
     const storesReviewed = [...new Set(reviews.map((r) => r.vid))].filter(Boolean);
     const avg = (vid) => { const rs = reviews.filter((r) => r.vid === vid); return (rs.reduce((s, r) => s + r.stars, 0) / rs.length).toFixed(1); };
-    const badge = $('#ordBadge'); if (badge) { const n = coming.length + queue.length; badge.hidden = !n; badge.textContent = n; }
+    const badge = $('#ordBadge'); if (badge) { const n = queue.length; badge.hidden = !n; badge.textContent = n; }
     const raw = editor?.raw;
     el.innerHTML = `
       <div class="ohero">
-        <div><h2>📦 Orders &amp; reviews</h2><p class="note">Snap your order confirmation, track it to your door, then review what you got.</p></div>
-        <div class="row"><label class="go filebtn">📸 Add from screenshot<input type="file" id="shotIn" accept="image/*" hidden></label><button class="chip" data-oact="new">＋ Type it in</button></div>
+        <div><h2>⭐ Reviews</h2><p class="note">Add a photo or screenshot of an order (confirmation page, email or receipt). Each thing in it shows up below to review. You can also send order photos to Claude in chat for a one-tap add link.</p></div>
+        <div class="row"><label class="go filebtn">📸 Add order photos<input type="file" id="shotIn" accept="image/*" multiple hidden></label><button class="chip" data-oact="new">＋ Type it in</button></div>
       </div>
       ${flash ? `<div class="banner flash" role="status">${esc(flash)}</div>` : ''}
       ${ocrBusy ? `<div class="card ocr"><span class="spinner" aria-hidden="true"></span><span id="ocrMsg">${esc(ocrBusy)}</span></div>` : ''}
       ${editorHtml()}
-      <h3 class="osec">🚚 On the way <span class="note">${coming.length || ''}</span></h3>
-      ${coming.length ? `<div class="orders">${coming.map(orderCard).join('')}</div>` : '<p class="note empty-s">Nothing on the way. Add an order when you buy something.</p>'}
       <h3 class="osec">⭐ Ready to review <span class="note">${queue.length || ''}</span></h3>
       ${queue.length ? `<div class="rqueue">${queue.map(({ o, it }) => { const p = it.productId && D?.items.find((i) => i.id === it.productId); const open = UI.openReview === it.id;
         return `<div class="card rq-item">${p?.image ? `<img class="thumb" src="${esc(thumb(p.image))}" alt="" referrerpolicy="no-referrer">` : `<div class="thumb ph c-${p?.category || 'flower'}">${CAT_ICON[p?.category] || '🌿'}</div>`}
-          <div class="rq-body"><b>${esc(it.name)}</b><div class="note">${esc(V[o.vid]?.name || '')}${o.num ? ` · #${esc(o.num)}` : ''} · received ${o.deliveredAt ? shortDate(o.deliveredAt.slice(0, 10)) : ''}</div>
+          <div class="rq-body"><b>${esc(it.name)}</b><div class="note">${esc(V[o.vid]?.name || '')}${o.num ? ` · #${esc(o.num)}` : ''} · ordered ${shortDate(o.date)}</div>
           ${itemRatings(it, o.vid)}
-          ${open ? reviewForm(o, it) : `<button class="go small" data-ract="open" data-iid="${it.id}">Review it</button>`}</div></div>`; }).join('')}</div>` : '<p class="note empty-s">When an order arrives, each thing in it shows up here to review.</p>'}
+          ${open ? reviewForm(o, it) : `<button class="go small" data-ract="open" data-iid="${it.id}">Review it</button>`}</div></div>`; }).join('')}</div>` : `<p class="note empty-s">${orders.length ? 'All caught up.' : 'Add an order photo above and each thing in it shows up here.'}</p>`}
       <h3 class="osec">📝 My reviews <span class="note">${reviews.length || ''}</span></h3>
       ${reviews.length ? `<div class="row rfilters"><select id="rSort" aria-label="Sort reviews"><option value="new" ${UI.reviewSort === 'new' ? 'selected' : ''}>Newest</option><option value="best" ${UI.reviewSort === 'best' ? 'selected' : ''}>Highest rated</option><option value="worst" ${UI.reviewSort === 'worst' ? 'selected' : ''}>Lowest rated</option></select>
         <select id="rStore" aria-label="Store"><option value="">All stores</option>${storesReviewed.map((vid) => `<option value="${vid}" ${UI.reviewStore === vid ? 'selected' : ''}>${esc(V[vid]?.name || vid)} (${avg(vid)}★)</option>`).join('')}</select></div>
         <div class="reviews">${revs.map(reviewCard).join('')}</div>` : '<p class="note empty-s">No reviews yet.</p>'}
-      ${done.length ? `<details class="osec-d" ${UI.showDelivered ? 'open' : ''}><summary><h3 class="osec">✅ Delivered <span class="note">${done.length}</span></h3></summary><div class="orders">${done.map(orderCard).join('')}</div></details>` : ''}
+      ${done.length ? `<details class="osec-d" ${UI.showDelivered ? 'open' : ''}><summary><h3 class="osec">🧾 Order history <span class="note">${done.length}</span></h3></summary><div class="orders">${done.map(orderCard).join('')}</div></details>` : ''}
       ${syncCard()}`;
     if (raw) { const pre = el.querySelector('.rawtext'); if (pre) pre.textContent = raw; }
     if (flash && !render.flashT) render.flashT = setTimeout(() => { flash = ''; render.flashT = null; render(); }, 10000);
@@ -522,7 +498,7 @@
   function wireTab() {
     const el = $('#ordersTab');
     el.addEventListener('change', (e) => {
-      if (e.target.id === 'shotIn' && e.target.files[0]) readScreenshot(e.target.files[0]);
+      if (e.target.id === 'shotIn' && e.target.files.length) { shotQueue = [...e.target.files]; e.target.value = ''; nextShot(); }
       if (e.target.id === 'eStore') { readEditor(); render(); }
       if (e.target.id === 'rSort') { UI.reviewSort = e.target.value; render(); }
       if (e.target.id === 'rStore') { UI.reviewStore = e.target.value; render(); }
@@ -537,7 +513,7 @@
       if (ea) {
         const a = ea.dataset.eact;
         if (a === 'save') return saveEditor();
-        if (a === 'cancel') { editor = null; return render(); }
+        if (a === 'cancel') { editor = null; render(); return nextShot(); }
         readEditor();
         if (a === 'add') editor.items.push({ name: '', qty: 1 });
         if (a === 'rm') editor.items.splice(+ea.closest('.eitem').dataset.k, 1);
@@ -569,12 +545,10 @@
       const card = oa.closest('[data-oid]'), o = card && V0.orders.find((x) => x.id === card.dataset.oid);
       if (!o) return;
       if (a === 'edit') return openEditor(o);
-      if (a === 'track') { const t = card.querySelector('.otrack').value.trim(); if (t) { o.track = t; o.status = 'shipped'; delete o.trk; o.updatedAt = now(); save(); } return; }
-      if (a === 'received') { o.status = 'delivered'; o.deliveredAt = o.deliveredAt || new Date().toISOString(); o.items.forEach((it) => (it.received = true)); o.updatedAt = now(); return save(); }
       if (a === 'stash') {
         for (const it of o.items) {
           const p = it.productId && D?.items.find((i) => i.id === it.productId);
-          W.purchases.push({ id: p?.id || `order:${o.id}:${it.id}`, title: it.name, vendorId: o.vid, category: p?.category || (/rosin|hash|jam|badder/i.test(it.name) ? 'rosin' : /pre-?roll/i.test(it.name) ? 'preroll' : /vape|cart/i.test(it.name) ? 'vape' : 'flower'), label: '', grams: gramsIn(it.name) || null, price: o.total && o.items.length === 1 ? +o.total : null, date: (o.deliveredAt || o.date).slice(0, 10) });
+          W.purchases.push({ id: p?.id || `order:${o.id}:${it.id}`, title: it.name, vendorId: o.vid, category: p?.category || (/rosin|hash|jam|badder/i.test(it.name) ? 'rosin' : /pre-?roll/i.test(it.name) ? 'preroll' : /vape|cart/i.test(it.name) ? 'vape' : 'flower'), label: '', grams: gramsIn(it.name) || null, price: o.total && o.items.length === 1 ? +o.total : null, date: o.date.slice(0, 10) });
         }
         W.purchases.sort((x, y) => y.date.localeCompare(x.date)); o.stashed = true; o.updatedAt = now(); changed(); renderStash(); return save();
       }
@@ -586,8 +560,9 @@
   window.vaultData = () => V0;
   window.__wsParseOrder = (t, w) => parseOrderText(t, w); // for testing the screenshot reader
   window.__wsDebug = { parseTable, prepImage };
-  window.initOrdersTab = () => { if (!wired) { wireTab(); wired = true; } render(); load(); };
+  window.initOrdersTab = () => { if (!wired) { wireTab(); wired = true; } takeImport(); render(); load(); };
   window.renderOrdersTab = () => { if (wired) render(); };
-  // check for tracking updates when you come back to the page
+  addEventListener('hashchange', () => { if (wired && location.hash.startsWith('#add=')) { takeImport(); render(); } });
+  // pick up changes from your other devices when you come back to the page
   document.addEventListener('visibilitychange', () => { if (!document.hidden && wired && token() && key()) load(); });
 })();

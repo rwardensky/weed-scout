@@ -175,6 +175,8 @@ input[type=number] { width: 90px; font: 14px var(--body); color: var(--fg); back
 .cart.top { border: 2px solid var(--c-flower); box-shadow: 0 6px 20px rgb(56 180 106 / .18) }
 .carthead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 16px var(--display) }
 .carthead .tot { font: 700 22px var(--display) }
+.pline .linkbtn { padding: 0 4px; font-size: 14px }
+.qmini { font: 700 11px var(--body); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px }
 .store { background: var(--bg); border-radius: 12px; padding: 8px 10px }
 .storename { font-weight: 700; display: flex; gap: 6px; align-items: center; margin-bottom: 2px }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--line) }
@@ -375,7 +377,7 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
 <nav class="maintabs wrap" aria-label="Sections">
   <a href="#deals" data-tab="deals">🔥 Deals</a>
   <a href="#suggest" data-tab="suggest">✨ Suggestions</a>
-  <a href="#orders" data-tab="orders">📦 Orders &amp; reviews<span class="tabbadge" id="ordBadge" hidden></span></a>
+  <a href="#orders" data-tab="orders">⭐ Reviews<span class="tabbadge" id="ordBadge" hidden></span></a>
 </nav>
 
 <div class="bar t-deals">
@@ -406,6 +408,7 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
     <div class="row scroller"><span class="lbl">For</span>
       <div class="seg" id="mode">
         <button data-m="" aria-pressed="true">✨ Best picks</button>
+        <button data-m="quality" aria-pressed="false" title="Only the top-rated jars from S and A stores (quality 70+), best first, whatever the price">🏆 Highest quality</button>
         <button data-m="budget" aria-pressed="false" title="Cheapest per gram from every store, any tier">💸 Budget</button>
         <button data-m="bulk" aria-pressed="false" title="Ounces of flower, 7g+ of rosin and other big sizes, any store">📦 Bulk</button>
       </div>
@@ -453,6 +456,7 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
       </div></div>
       <div class="field"><span>Shopping for</span><div class="seg" id="planStyle">
         <button data-ps="value" aria-pressed="true" title="Best quality for the money from S, A and B-deal stores">✨ Best value</button>
+        <button data-ps="quality" aria-pressed="false" title="The best jars from S and A stores (quality 70+) that fit your budget. Fewer grams, better stuff">🏆 Highest quality</button>
         <button data-ps="budget" aria-pressed="false" title="Lowest price per gram from any store, quality matters less">💸 Budget</button>
         <button data-ps="bulk" aria-pressed="false" title="Big sizes only (ounces of flower, 7g+ of rosin) at the lowest price per gram, any store">📦 Bulk</button>
       </div></div>
@@ -461,7 +465,16 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
         <button data-pw="local" aria-pressed="false">Ayr</button>
         <button data-pw="both" aria-pressed="false">Both</button>
       </div></div>
-      <div class="field"><span>&nbsp;</span><div class="row"><button class="chip" id="cartMine" aria-pressed="false">Only my list</button><button class="go" id="cartGo">Build my order</button></div></div>
+      <div class="field"><span>Strain</span><div class="seg" id="planStrain" title="Only products whose store lists indica, hybrid or sativa (about 4 in 10 do)">
+        <button data-pt="" aria-pressed="true">Any</button><button data-pt="indica" aria-pressed="false">Indica</button><button data-pt="hybrid" aria-pressed="false">Hybrid</button><button data-pt="sativa" aria-pressed="false">Sativa</button>
+      </div></div>
+      <div class="field"><span>Stores</span><div class="seg" id="planStores">
+        <button data-pn="9" aria-pressed="true" title="Mix stores when that's better, even with extra shipping">Any</button><button data-pn="1" aria-pressed="false" title="Everything from one store, one shipping fee">One box</button><button data-pn="2" aria-pressed="false">Up to 2</button>
+      </div></div>
+      <label class="field"><span>At least</span><span class="money-in"><input id="cartGrams" type="number" min="0" step="0.5" placeholder="any" inputmode="decimal" aria-label="Minimum grams" style="width:4.5em">g</span></label>
+      <label class="field"><span>Up to</span><select id="cartMax" aria-label="Most items per order"><option value="2">2 items</option><option value="3">3 items</option><option value="4">4 items</option><option value="6" selected>6 items</option><option value="10">10 items</option></select></label>
+      <div class="field"><span>Also</span><div class="row"><button class="chip" id="cartMine" aria-pressed="false">Only my list</button><button class="chip" id="cartHm" aria-pressed="false" title="Only jars made by a named hashmaker (710, Bryantist, HRC…)">Hashmakers only</button><button class="chip" id="cartNew" aria-pressed="false" title="Skip anything you've already bought or reviewed">Try something new</button></div></div>
+      <div class="field"><span>&nbsp;</span><button class="go" id="cartGo">Build my order</button></div>
     </div>
     <div id="cartOut"></div>
     </div>
@@ -473,7 +486,7 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
     <p class="note" id="count"></p>
     <div class="list" id="list"><div class="empty">Loading products…</div></div>
   </section>
-  <section id="ordersTab" class="t-orders"><div class="empty">Loading your orders…</div></section>
+  <section id="ordersTab" class="t-orders"><div class="empty">Loading your reviews…</div></section>
   <section class="t-orders">
     <h2>🫙 My stash</h2>
     <div id="stash"></div>
@@ -489,6 +502,7 @@ body:not([data-tab="orders"]):not([data-tab="suggest"]) .t-orders, body:not([dat
       <b>Price with shipping</b>: for each size, the price plus that store's shipping if the order is under its free-shipping minimum. When a store doesn't publish its terms, it assumes $10 shipping, free over $100, and marks it "est." The cheapest size per gram after shipping is what's shown and ranked.
       <b>Deal</b>: that shipped $/g against the median shipped $/g of in-stock S/A products of the same type and size band (≤1g, up to 3.5g, larger; flower bands are eighth, up to half ounce, ounce and up). +30% means 30% cheaper than typical.
       <b>Quality (0–100)</b>: vendor tier (S 40, A+ 36, A 32, B 20), +12 for a known hashmaker (710, Bryantist, HRC, Stayfly…) or +6 for another third-party brand, up to +20 from site star ratings (weighted toward 4.3 when there are few reviews), ±10 from vendor Reddit sentiment (weighted toward upvoted, recent posts; "not fire" counts as negative), and up to ±8 when the strain itself is discussed.
+      <b>🏆 Highest quality</b>: only S and A store products scoring 70 or more on quality (about the top quarter), sorted best first. Price and deal don't count, though promo codes and shipping still show in the price.
       <b>Overall</b>: quality × √deal, so a great jar at a fair price beats a mediocre jar at a steep discount.
       <b>Promo codes</b>: when a store's homepage advertises a code or sitewide sale with a percent off (not first-order-only), "Apply promo codes" takes it off the price before shipping. Codes are read automatically and can expire, so check at checkout.
       <b>Your ratings</b>: 👍 adds 15 to that product's quality and 👎 takes off 30; your average thumbs per store nudge all its products by up to ±6. These only change your view.
@@ -633,9 +647,11 @@ function visible() {
     if (S.moods.size && !(i.effects || []).some((e) => S.moods.has(e))) return false;
     if (S.strain && !(i.strainType || '').toLowerCase().startsWith(S.strain) && !(S.strain === 'hybrid' && /hybrid/i.test(i.strainType || ''))) return false;
     if (!i.local) {
+      // Highest quality: S and A stores only, quality 70+ (about the top quarter), no deal needed
+      if (S.mode === 'quality') { if (!/^(S|A)/.test(i.tier) || myQ(i) < TOP_Q) return false; }
       // Budget and Bulk look at every store (Legendary and other lower tiers included)
-      if (S.mode === 'bulk' && !(i.effGrams >= BULK_MIN[i.category])) return false;
-      if (S.mode) { /* any tier */ }
+      else if (S.mode === 'bulk' && !(i.effGrams >= BULK_MIN[i.category])) return false;
+      if (S.mode) { /* tier chips don't apply */ }
       else if (i.pinned) { if (!S.tiers.has('P')) return false; }
       else {
         if (!S.tiers.has(t)) return false;
@@ -934,15 +950,28 @@ function addOnHint(i) {
   return `💡 Add <a href="${esc(best.x.item.url)}" target="_blank" rel="noopener">${esc(best.x.item.title)}</a> (${best.x.grams}g, ${money(best.x.price)}) to clear the $${sh.freeOver} free-shipping line: ${money(best.ppgBoth)}/g across both, vs ${money(alone.total / alone.grams)}/g for this alone.`;
 }
 // ---------- order planner: budget + product types + style → whole orders, one or several stores ----------
-const P = { cats: new Set(['rosin']), style: 'value', where: 'online' };
+const P = { cats: new Set(['rosin']), style: 'value', where: 'online', strain: '', stores: 9, minGrams: 0, maxItems: 6, hm: false, fresh: false };
+const TOP_Q = 70; // "Highest quality" cut-off on the 0-100 quality score (Ayr's menu scores lower: its own top quarter)
+const TOP_Q_LOCAL = 56;
 // "bulk" = the sizes people mean by buying in bulk, per product type
 const BULK_MIN = { flower: 28, rosin: 7, concentrate: 7, vape: 3, preroll: 10, edible: 1e9 };
 function storeTotal(vid, lines) {
   if (V[vid]?.local) { const sub = lines.reduce((s, l) => s + l.price, 0); return { sub, disc: 0, ship: 0, total: sub, promo: null }; }
   return orderTotal(vid, lines);
 }
+// things you've bought or reviewed, for "Try something new"
+function alreadyHad() {
+  const ids = new Set(W.purchases.map((p) => p.id)), groups = new Set();
+  const vd = window.vaultData?.();
+  for (const r of (vd?.reviews || []).filter((x) => !x.deleted)) if (r.productId) ids.add(r.productId);
+  for (const o of (vd?.orders || []).filter((x) => !x.deleted)) for (const it of o.items || []) if (it.productId) ids.add(it.productId);
+  for (const i of D.items) if (ids.has(i.id) && i.group) groups.add(i.group);
+  return (i) => ids.has(i.id) || (i.group && groups.has(i.group));
+}
+const strainOk = (i, t) => !t || (i.strainType || '').toLowerCase().startsWith(t) || (t === 'hybrid' && /hybrid/i.test(i.strainType || ''));
 function planCands(style, where, onlyMine) {
-  const qPow = style === 'value' ? 1.5 : 0.6;
+  const qPow = style === 'quality' ? 5 : style === 'value' ? 1.5 : 0.6;
+  const had = P.fresh ? alreadyHad() : () => false;
   // typical $/g per type (S/A, in stock) so a gram of rosin and a gram of flower compare fairly
   const med = {};
   for (const c of P.cats) {
@@ -956,10 +985,13 @@ function planCands(style, where, onlyMine) {
     if (where === 'online' && i.local || where === 'local' && !i.local) continue;
     if (!i.local && !shipsToMe(i.vendorId)) continue;
     if (onlyMine && !(W.items.has(i.id) || (i.group && W.strains.has(i.group)) || W.ratings[i.id]?.r > 0)) continue;
-    // best value sticks to your S/A list (plus B-tier deals); budget and bulk open up every store, Legendary included
+    if (!strainOk(i, P.strain) || (P.hm && !(i.hashmaker || i.thirdParty)) || had(i)) continue;
+    // best value sticks to your S/A list (plus B-tier deals); highest quality to S/A only; budget and bulk open up every store
     if (style === 'value' && !i.local && !i.pinned && !/^(S|A)/.test(i.tier) && !(i.tier === 'B' && (i.bDeal || i.bDealCode))) continue;
+    if (style === 'quality' && !i.local && !/^(S|A)/.test(i.tier)) continue;
     const q = myQ(i);
     if (style === 'value' && q < 45) continue;
+    if (style === 'quality' && q < (i.local ? TOP_Q_LOCAL : TOP_Q)) continue;
     for (const x of variantsOf(i)) {
       if (style === 'bulk' && x.grams < BULK_MIN[i.category]) continue;
       if (style === 'budget' && q < 25) continue;
@@ -975,16 +1007,18 @@ function planTotals(lines) {
   const by = {};
   for (const l of lines) (by[l.vid] ||= []).push(l);
   const stores = Object.entries(by).map(([vid, ls]) => ({ vid, lines: ls, ...storeTotal(vid, ls) }));
-  return { stores, total: stores.reduce((s, x) => s + x.total, 0), worth: lines.reduce((s, l) => s + l.worth, 0), grams: lines.reduce((s, l) => s + l.grams, 0) };
+  const total = stores.reduce((s, x) => s + x.total, 0), sub = lines.reduce((s, l) => s + l.price, 0);
+  return { stores, total, worth: lines.reduce((s, l) => s + l.worth, 0), grams: lines.reduce((s, l) => s + l.grams, 0), avgQ: sub ? Math.round(lines.reduce((s, l) => s + l.q * l.price, 0) / sub) : 0 };
 }
 // one pick per wanted type, then keep adding whatever adds the most worth per dollar while it fits
-function fillPlan(start, pool, budget, maxLines = 6) {
+function fillPlan(start, pool, budget, maxLines = P.maxItems) {
   let lines = [...start];
-  for (let guard = 0; guard < 12 && lines.length < maxLines; guard++) {
-    const cur = planTotals(lines);
+  for (let guard = 0; guard < 14 && lines.length < maxLines; guard++) {
+    const cur = planTotals(lines), have = new Set(lines.map((l) => l.vid));
     let best = null;
     for (const x of pool) {
       if (lines.some((l) => l.item.id === x.item.id)) continue;
+      if (!have.has(x.vid) && have.size >= P.stores) continue;
       const t = planTotals([...lines, x]);
       if (t.total > budget) continue;
       const gain = (t.worth - cur.worth) / Math.max(1, t.total - cur.total);
@@ -995,28 +1029,31 @@ function fillPlan(start, pool, budget, maxLines = 6) {
   }
   return lines;
 }
+let PLAN = null; // the last result, so lines can be swapped or removed
 function buildPlans(budget, onlyMine) {
   const cands = planCands(P.style, P.where, onlyMine), cats = [...P.cats];
   const missing = cats.filter((c) => !cands[c].length);
-  if (missing.length) return { plans: [], missing };
+  if (missing.length) return { plans: [], missing, cands };
   const plans = [];
   const consider = (lines, kind) => {
     const t = planTotals(lines);
-    if (t.total <= budget) plans.push({ lines, kind, ...t, score: t.worth / t.total });
+    if (t.total <= budget && t.stores.length <= P.stores && t.grams >= P.minGrams && lines.length <= P.maxItems) plans.push({ lines, kind, ...t, score: t.worth / t.total });
   };
   // 1) mix of stores: try the top few of each type together
-  const top = cats.map((c) => cands[c].slice(0, 5));
-  const combos = (k, acc) => { if (k === top.length) return [acc]; return top[k].flatMap((x) => combos(k + 1, [...acc, x])); };
   const all = cats.flatMap((c) => cands[c].slice(0, 30));
-  const mixes = combos(0, []).map((ls) => ({ ls, t: planTotals(ls) })).filter((m) => m.t.total <= budget).sort((a, b) => b.t.worth / b.t.total - a.t.worth / a.t.total).slice(0, 6);
-  for (const m of mixes) consider(fillPlan(m.ls, all, budget), 'mix');
+  if (P.stores > 1 && cats.length <= P.maxItems) {
+    const top = cats.map((c) => cands[c].slice(0, 5));
+    const combos = (k, acc) => { if (k === top.length) return [acc]; return top[k].flatMap((x) => combos(k + 1, [...acc, x])); };
+    const mixes = combos(0, []).map((ls) => ({ ls, t: planTotals(ls) })).filter((m) => m.t.total <= budget && m.t.stores.length <= P.stores).sort((a, b) => b.t.worth / b.t.total - a.t.worth / a.t.total).slice(0, 6);
+    for (const m of mixes) consider(fillPlan(m.ls, all, budget), 'mix');
+  }
   // 2) one store, one box: fewer shipping fees
-  const vids = new Set(all.map((x) => x.vid));
+  const vids = new Set(cats.flatMap((c) => cands[c].slice(0, 60)).map((x) => x.vid));
   for (const vid of vids) {
     const per = cats.map((c) => cands[c].filter((x) => x.vid === vid).slice(0, 4));
-    if (per.some((p) => !p.length)) continue;
-    const pool = all.filter((x) => x.vid === vid).concat(...cats.map((c) => cands[c].filter((x) => x.vid === vid).slice(4, 20)));
-    const starts = [per.map((p) => p[0]), per.map((p) => p[1] || p[0])];
+    if (per.some((p) => !p.length) || cats.length > P.maxItems) continue;
+    const pool = cats.flatMap((c) => cands[c].filter((x) => x.vid === vid).slice(0, 20));
+    const starts = [per.map((p) => p[0]), per.map((p) => p[1] || p[0]), per.map((p) => p.at(-1))];
     for (const s of starts) if (planTotals(s).total <= budget) consider(fillPlan(s, pool, budget), 'one');
   }
   plans.sort((a, b) => b.score - a.score);
@@ -1024,33 +1061,79 @@ function buildPlans(budget, onlyMine) {
   const key = (p) => p.lines.map((l) => l.item.id + l.label).sort().join();
   const bestMix = plans.find((p) => p.stores.length > 1);
   const bestOne = plans.filter((p) => p.stores.length === 1);
+  // also show the plan with the best jars, and the one with the most grams, when they're different
+  const topQ = [...plans].sort((a, b) => b.avgQ - a.avgQ || b.score - a.score)[0];
+  const most = [...plans].sort((a, b) => b.grams - a.grams || b.score - a.score)[0];
   const usedStore = new Set();
-  for (const p of [plans[0], bestMix, ...bestOne].filter(Boolean)) {
+  for (const [p, tag] of [[plans[0], 'best'], [P.style !== 'quality' && topQ, 'topq'], [!['bulk', 'budget'].includes(P.style) && most, 'most'], [bestMix, ''], ...bestOne.map((p) => [p, ''])]) {
+    if (!p) continue;
     const k = key(p); if (seen.has(k)) continue;
     // one alternative per store, so the options are actually different
-    if (p !== plans[0] && p.stores.length === 1 && usedStore.has(p.stores[0].vid)) continue;
+    if (!tag && p.stores.length === 1 && usedStore.has(p.stores[0].vid)) continue;
     seen.add(k); if (p.stores.length === 1) usedStore.add(p.stores[0].vid);
-    out.push(p); if (out.length >= 4) break;
+    out.push({ ...p, tag }); if (out.length >= 5) break;
   }
-  return { plans: out, missing: [] };
+  return { plans: out, missing: [], cands };
+}
+function readPlanForm() {
+  P.minGrams = +$('#cartGrams').value || 0;
+  P.maxItems = Math.max(P.cats.size, +$('#cartMax').value || 6);
+  P.hm = $('#cartHm').getAttribute('aria-pressed') === 'true';
+  P.fresh = $('#cartNew').getAttribute('aria-pressed') === 'true';
 }
 function renderCart() {
   const budget = +$('#cartBudget').value || 0, onlyMine = $('#cartMine').getAttribute('aria-pressed') === 'true';
   if (!P.cats.size) { $('#cartOut').innerHTML = '<p class="empty">Pick at least one product type.</p>'; return; }
-  const { plans, missing } = buildPlans(budget, onlyMine);
-  const styleTxt = { value: 'best value from your S/A stores', budget: 'lowest price per gram from any store', bulk: 'bulk sizes only, any store' }[P.style];
+  readPlanForm();
+  const r = buildPlans(budget, onlyMine);
+  PLAN = { budget, ...r };
+  drawPlans();
+}
+// swap one line for the next-best thing of the same type that still fits (same store when the plan is one box)
+function swapLine(pi, li) {
+  const p = PLAN.plans[pi], cur = p.lines[li], pool = PLAN.cands[cur.cat] || [];
+  const others = p.lines.filter((_, k) => k !== li), have = new Set(others.map((l) => l.vid));
+  const start = pool.findIndex((x) => x.item.id === cur.item.id && x.label === cur.label);
+  for (let k = 1; k <= pool.length; k++) {
+    const x = pool[(start + k) % pool.length];
+    if (x.item.id === cur.item.id || others.some((l) => l.item.id === x.item.id)) continue;
+    if (!have.has(x.vid) && new Set([...have, x.vid]).size > (p.kind === 'one' ? 1 : P.stores)) continue;
+    const lines = [...others.slice(0, li), x, ...others.slice(li)];
+    const t = planTotals(lines);
+    if (t.total > PLAN.budget) continue;
+    PLAN.plans[pi] = { ...p, lines, ...t, edited: true };
+    return drawPlans();
+  }
+  flashPlan(pi, 'Nothing else of that type fits this budget.');
+}
+function removeLine(pi, li) {
+  const p = PLAN.plans[pi]; if (p.lines.length < 2) return;
+  const lines = p.lines.filter((_, k) => k !== li);
+  PLAN.plans[pi] = { ...p, lines, ...planTotals(lines), edited: true };
+  drawPlans();
+}
+function flashPlan(pi, msg) { const el = document.querySelector(`.cart[data-pi="${pi}"] .planmsg`); if (el) el.textContent = msg; }
+function planText(p) {
+  return p.stores.map((s) => `${V[s.vid]?.name || s.vid}${s.promo?.code ? ` (code ${s.promo.code})` : ''}\n` + s.lines.map((l) => `- ${l.item.title} (${l.label || l.grams + 'g'}) ${money(l.price)}\n  ${l.item.url}`).join('\n') + `\n  Total ${money(s.total)}${s.ship ? ` incl. ${money(s.ship)} shipping` : ''}`).join('\n\n') + `\n\nAll in: ${money(p.total)} for ${Math.round(p.grams * 10) / 10}g`;
+}
+function drawPlans() {
+  const { budget, plans, missing } = PLAN;
+  const styleTxt = { value: 'best value from your S/A stores', quality: `the highest-quality jars from S/A stores (quality ${TOP_Q}+)`, budget: 'lowest price per gram from any store', bulk: 'bulk sizes only, any store' }[P.style];
+  const extra = [P.strain && `${P.strain} only`, P.hm && 'hashmakers only', P.fresh && 'nothing you\'ve had before', P.stores === 1 ? 'one store' : P.stores === 2 ? 'up to 2 stores' : '', P.minGrams && `${P.minGrams}g or more`].filter(Boolean);
   if (!plans.length) {
-    $('#cartOut').innerHTML = `<p class="empty">${missing.length ? `No in-stock ${missing.map((c) => CATS[c].toLowerCase()).join(' or ')} ${P.style === 'bulk' ? 'in bulk sizes ' : ''}that ships to you${P.where === 'local' ? ' at Ayr' : ''}.` : `Nothing fits under $${budget} with ${[...P.cats].map((c) => CATS[c].toLowerCase()).join(' + ')}. Try a higher budget or fewer types.`}</p>`;
+    $('#cartOut').innerHTML = `<p class="empty">${missing.length ? `No in-stock ${missing.map((c) => CATS[c].toLowerCase()).join(' or ')} ${P.style === 'bulk' ? 'in bulk sizes ' : P.style === 'quality' ? `scoring ${TOP_Q}+ ` : ''}that ships to you${P.where === 'local' ? ' at Ayr' : ''}${extra.length ? ` (${extra.join(', ')})` : ''}.` : `Nothing fits under $${budget} with ${[...P.cats].map((c) => CATS[c].toLowerCase()).join(' + ')}${extra.length ? ` (${extra.join(', ')})` : ''}. Try a higher budget, fewer types or fewer limits.`}</p>`;
     return;
   }
-  const title = (p, k) => k === 0 ? '🏆 Best plan' : p.stores.length > 1 ? '🔀 Mix of stores' : `📦 All from ${esc(V[p.stores[0].vid]?.name)}`;
-  $('#cartOut').innerHTML = `<p class="note">${esc(styleTxt)}; shipping, promo codes${P.where !== 'online' ? ' and your Ayr discount' : ''} included; skips anything you thumbed down.</p><div class="plans">` + plans.map((p, k) => `
-    <div class="cart ${k === 0 ? 'top' : ''}">
-      <div class="carthead"><b>${title(p, k)}</b><span class="tot">${money(p.total)}</span></div>
-      <div class="note">${Math.round(p.grams * 10) / 10}g total · ${money(p.total / p.grams)}/g overall · ${money(budget - p.total)} left</div>
+  const TAGS = { best: P.style === 'quality' ? '🏆 Best jars for the money' : '🏆 Best plan', topq: '💎 Best quality', most: '⚖️ Most for your money' };
+  const title = (p) => TAGS[p.tag] || (p.stores.length > 1 ? '🔀 Mix of stores' : `📦 All from ${esc(V[p.stores[0].vid]?.name)}`);
+  $('#cartOut').innerHTML = `<p class="note">${esc(styleTxt)}${extra.length ? ` · ${esc(extra.join(' · '))}` : ''}; shipping, promo codes${P.where !== 'online' ? ' and your Ayr discount' : ''} included; skips anything you thumbed down. Tap ↻ to swap an item for the next best one.</p><div class="plans">` + plans.map((p, k) => `
+    <div class="cart ${k === 0 ? 'top' : ''}" data-pi="${k}">
+      <div class="carthead"><b>${title(p)}${p.edited ? ' <span class="note">(edited)</span>' : ''}</b><span class="tot">${money(p.total)}</span></div>
+      <div class="note">${Math.round(p.grams * 10) / 10}g total · ${money(p.total / p.grams)}/g overall · quality ${p.avgQ} avg · ${money(budget - p.total)} left</div>
       ${p.stores.map((s) => `<div class="store"><div class="storename">${esc(V[s.vid]?.name || s.vid)} <span class="pill ${tierCls(V[s.vid]?.tier)}">${V[s.vid]?.local ? 'Local' : esc(V[s.vid]?.tier || '')}</span></div>
-        ${s.lines.map((l) => { const d = dealWord(dr(l.item)); return `<div class="alt"><a href="${esc(l.item.url)}" target="_blank" rel="noopener"><span class="dot ${'c-' + l.cat}"></span>${esc(l.item.title)}</a><span>${l.grams}g · ${money(l.price)}${d && d.cls !== 'even' && d.cls !== 'bad' ? ` <span class="deal ${d.cls} mini">${d.word}</span>` : ''}</span></div>`; }).join('')}
+        ${s.lines.map((l) => { const d = dealWord(dr(l.item)); const li = p.lines.indexOf(l); return `<div class="alt pline"><a href="${esc(l.item.url)}" target="_blank" rel="noopener"><span class="dot ${'c-' + l.cat}"></span>${esc(l.item.title)}</a><span>${l.grams}g · ${money(l.price)} <span class="qmini" title="Quality score">Q${l.q}</span>${d && d.cls !== 'even' && d.cls !== 'bad' ? ` <span class="deal ${d.cls} mini">${d.word}</span>` : ''}<button class="linkbtn" data-swap="${k}:${li}" title="Swap for the next best" aria-label="Swap ${esc(l.item.title)}">↻</button>${p.lines.length > 1 ? `<button class="linkbtn" data-unplan="${k}:${li}" title="Take it out" aria-label="Remove ${esc(l.item.title)}">✕</button>` : ''}</span></div>`; }).join('')}
         <div class="note">${money(s.sub)}${s.disc ? ` − ${money(s.disc)} code${s.promo?.code ? ` <code class="promo">${esc(s.promo.code)}</code>` : ''}` : ''} ${V[s.vid]?.local ? '(in store, discount included)' : s.ship ? `+ ${money(s.ship)} shipping` : '+ free shipping'} = <b>${money(s.total)}</b></div></div>`).join('')}
+      <div class="row"><button class="chip" data-copyplan="${k}">📋 Copy list</button><span class="note planmsg" role="status"></span></div>
     </div>`).join('') + '</div>';
 }
 // ---------- compare up to 4 products side by side ----------
@@ -1165,7 +1248,7 @@ function wire() {
     b.setAttribute('aria-pressed', b.dataset.m === S.mode);
     b.onclick = () => {
       S.mode = b.dataset.m; document.querySelectorAll('#mode button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-      setSort(S.mode ? 'ppg' : 'value'); S.limit = 60; save(); render();
+      setSort(S.mode === 'quality' ? 'quality' : S.mode ? 'ppg' : 'value'); S.limit = 60; save(); render();
     };
   });
   document.querySelectorAll('[data-tier]').forEach((b) => b.onclick = () => { const t = b.dataset.tier; S.tiers.has(t) ? S.tiers.delete(t) : S.tiers.add(t); b.setAttribute('aria-pressed', S.tiers.has(t)); render(); });
@@ -1201,7 +1284,15 @@ function wire() {
   $('#codes').onclick = (e) => { S.codes = !S.codes; e.currentTarget.setAttribute('aria-pressed', S.codes); save(); render(); if ($('#cartOut').innerHTML) renderCart(); };
   document.querySelectorAll('[data-pc]').forEach((b) => b.onclick = () => { const c = b.dataset.pc; P.cats.has(c) ? P.cats.delete(c) : P.cats.add(c); b.setAttribute('aria-pressed', P.cats.has(c)); });
   const segPick = (sel, attr, key) => document.querySelectorAll(sel + ' button').forEach((b) => b.onclick = () => { P[key] = b.dataset[attr]; document.querySelectorAll(sel + ' button').forEach((x) => x.setAttribute('aria-pressed', x === b)); if ($('#cartOut').innerHTML) renderCart(); });
-  segPick('#planStyle', 'ps', 'style'); segPick('#planWhere', 'pw', 'where');
+  segPick('#planStyle', 'ps', 'style'); segPick('#planWhere', 'pw', 'where'); segPick('#planStrain', 'pt', 'strain');
+  document.querySelectorAll('#planStores button').forEach((b) => b.onclick = () => { P.stores = +b.dataset.pn; document.querySelectorAll('#planStores button').forEach((x) => x.setAttribute('aria-pressed', x === b)); if ($('#cartOut').innerHTML) renderCart(); });
+  for (const id of ['#cartHm', '#cartNew']) $(id).onclick = (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); if ($('#cartOut').innerHTML) renderCart(); };
+  $('#cartOut').addEventListener('click', async (e) => {
+    const sw = e.target.closest('[data-swap]'), un = e.target.closest('[data-unplan]'), cp = e.target.closest('[data-copyplan]');
+    if (sw) { const [pi, li] = sw.dataset.swap.split(':').map(Number); return swapLine(pi, li); }
+    if (un) { const [pi, li] = un.dataset.unplan.split(':').map(Number); return removeLine(pi, li); }
+    if (cp) { const pi = +cp.dataset.copyplan; try { await navigator.clipboard.writeText(planText(PLAN.plans[pi])); flashPlan(pi, 'Copied. Paste it in a note or message.'); } catch { flashPlan(pi, "Couldn't copy on this browser."); } }
+  });
   $('#cartBudget').onkeydown = (e) => { if (e.key === 'Enter') renderCart(); };
   $('#cartGo').onclick = renderCart;
   $('#cmpOpen').onclick = openCompare;
@@ -1254,7 +1345,7 @@ function useData(d) {
 loadRemoteWatch();
 // two tabs: Deals (#deals) and Orders & reviews (#orders)
 function showTab() {
-  const t = { '#orders': 'orders', '#suggest': 'suggest' }[location.hash] || 'deals';
+  const t = { '#orders': 'orders', '#suggest': 'suggest' }[location.hash] || (location.hash.startsWith('#add=') ? 'orders' : 'deals');
   document.body.dataset.tab = t;
   document.querySelectorAll('.maintabs a').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === t ? 'page' : 'false'));
   if (t === 'orders') window.renderOrdersTab?.();

@@ -24,16 +24,19 @@ tracking numbers or addresses in plain text. The user's GitHub token for capture
   commits `captures/*.json` (and Crysp photo copies in `images/crysp/`) through the GitHub API with the user's token.
   Captures older than 2 days mark items `stale` (unknown stock). **Never work around bot checks or Cloudflare**
   (no curl tricks, no proxies). Arete is left off for that reason.
-- **Site**: `index.html` has three tabs (`#deals`, `#suggest`, `#orders`). `suggest.js` holds suggestions, the
-  order builder and "Shop one store" (one store's best deals plus sample orders; a code typed there is saved in
+- **Site**: `index.html` has three tabs (`#deals`, `#suggest`, `#orders`). `index.html` holds the order builder ("Plan an order": styles value / highest quality / budget /
+  bulk, strain, store count, min grams, max items, hashmakers only, try something new, swap/remove lines, copy list).
+  The main mode toggle has ✨ Best picks / 🏆 Highest quality (S/A, quality ≥ `TOP_Q` 70) / 💸 Budget / 📦 Bulk.
+  `suggest.js` holds suggestions and "Shop one store" (one store's best deals plus sample orders; a code typed there is saved in
   `W.settings.codes` and wins in `promoFor`). `orders.js` holds orders and reviews: screenshot import via Tesseract.js in the browser, and an
-  encrypted `vault.json` (AES-256-GCM; the key lives in each device's localStorage and in the `VAULT_KEY` secret).
+  encrypted `vault.json` (AES-256-GCM; the key lives in each device's localStorage; the `VAULT_KEY` secret is no longer used).
   `sw.js` gives offline support (network-first, `cache: 'no-cache'`).
-- **Tracking**: `track.mjs` / `track.yml`, **paused since 2026-12-02 at the user's request**: it runs only from
-  the Actions tab's Run workflow button (the triggers to restore are commented in `track.yml`). When on, it runs every
-  3 hours, on each vault push and on each PC data push. Ship24 (`SHIP24_API_KEY`, free plan,
-  10 new shipments a month) supplies arrival dates. It also writes `vault-buzz.json` (encrypted Reddit notes on bought
-  items). Telegram messages go out only after a successful push.
+- **Tracking was removed on 2026-12-08 at the user's request** (`track.mjs`, `track.yml`, Ship24). The `#orders` tab is
+  now "Reviews": every item in a saved order goes straight to "Ready to review". `vault-buzz.json` is frozen (no job
+  writes it). **Order photos sent to Claude in chat**: read them, then give the user an add link
+  `https://rwardensky.github.io/weed-scout/#add=<base64url of {"orders":[{"store":"<vendor id>","date":"YYYY-MM-DD",
+  "total":n,"items":[{"name":"Product - 3.5g","qty":1,"price":n}]}]}>`. Tapping it adds them to the encrypted vault on
+  that device (`takeImport` in `orders.js`). Never commit order details in plain text; no order numbers in links.
 - **Alerts**: `alerts.mjs` (Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) covers drops, restocks, targets,
   watched strains, followed hashmakers and stores, run-out reminders, and the Sunday digest. Messages lead with the
   full checkout price.
